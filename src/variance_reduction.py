@@ -18,7 +18,7 @@ import numpy as np
 from scipy.stats import norm as sp_norm, qmc
 from typing import Tuple, Dict
 
-from simulation import ORGAN_PARAMS, INTER_PATIENT_CV, STANDARD_ACTIVITY_GBQ
+from simulation import ORGAN_PARAMS, INTER_PATIENT_CV, STANDARD_COURSE_GBQ
 
 
 # ---------------------------------------------------------------------------
@@ -28,7 +28,7 @@ from simulation import ORGAN_PARAMS, INTER_PATIENT_CV, STANDARD_ACTIVITY_GBQ
 def antithetic_variates(
     n: int,
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = None,
 ) -> Tuple[float, float]:
@@ -77,7 +77,7 @@ def antithetic_variates(
 def control_variates(
     n: int,
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = None,
 ) -> Tuple[float, float]:
@@ -121,7 +121,7 @@ def control_variates(
 def importance_sampling(
     n: int,
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = None,
 ) -> Tuple[float, float]:
@@ -169,7 +169,7 @@ def importance_sampling(
 def quasi_monte_carlo(
     n: int,
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = None,
 ) -> Tuple[float, float]:
@@ -257,9 +257,11 @@ def benchmark_vrf(
 
 
 if __name__ == "__main__":
-    print("Variance Reduction Factor Benchmark (n=500, kidneys, 200 trials)")
+    # VRFs are ratios of variances, so they need many trials to settle:
+    # at 200 trials they wobble by tens of percent between seeds.
+    print("Variance Reduction Factor Benchmark (n=500, kidneys, 2,000 trials)")
     print("-" * 55)
-    vrfs = benchmark_vrf(n=500, seed=42)
+    vrfs = benchmark_vrf(n=500, n_trials=2_000, seed=42)
     for name, vrf in vrfs.items():
         bar = "#" * min(int(vrf * 2), 40)
         print(f"  {name:<25}: {vrf:7.1f}x  {bar}")

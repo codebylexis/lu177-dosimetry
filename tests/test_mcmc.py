@@ -134,19 +134,30 @@ class TestMetropolisHastings:
     def test_p_exceed_in_unit_interval(self, mcmc_result):
         assert 0.0 <= mcmc_result.p_exceed_limit <= 1.0
 
-    def test_true_dose_near_reference(self, mcmc_result):
-        """True dose (at population-mean params) should match analytical reference."""
-        from simulation import compute_reference_doses
-        ref = compute_reference_doses()["Kidneys"]
-        assert pytest.approx(mcmc_result.true_dose, rel=1e-6) == ref
+    def test_true_dose_matches_simulated_patient(self, mcmc_result):
+        """True dose is the simulated patient's, not the population mean."""
+        from simulation import absorbed_dose, ORGAN_PARAMS, STANDARD_COURSE_GBQ
+        p = ORGAN_PARAMS["Kidneys"]
+        expected = absorbed_dose(
+            p.A_fast, p.lam_fast, mcmc_result.true_A_slow,
+            mcmc_result.true_lam_slow, p.S_value, STANDARD_COURSE_GBQ,
+        )
+        assert pytest.approx(mcmc_result.true_dose, rel=1e-9) == expected
+
+    def test_demo_patient_sits_near_the_limit(self, mcmc_result):
+        """The demo patient is borderline: that is where a posterior earns its keep."""
+        from simulation import KIDNEY_TOLERANCE_GY
+        assert abs(mcmc_result.true_dose - KIDNEY_TOLERANCE_GY) < 2.0
+        assert 0.05 < mcmc_result.p_exceed_limit < 0.95
 
     def test_posterior_mean_near_true(self, mcmc_result):
-        """Posterior mean should recover the true parameter within 30%."""
-        p = ORGAN_PARAMS["Kidneys"]
+        """Posterior mean should recover the simulated patient within 30%."""
+        true_A   = mcmc_result.true_A_slow
+        true_lam = mcmc_result.true_lam_slow
         post_mean_A   = mcmc_result.samples[:, 0].mean()
         post_mean_lam = mcmc_result.samples[:, 1].mean()
-        assert abs(post_mean_A   - p.A_slow)   / p.A_slow   < 0.30
-        assert abs(post_mean_lam - p.lam_slow) / p.lam_slow < 0.30
+        assert abs(post_mean_A   - true_A)   / true_A   < 0.30
+        assert abs(post_mean_lam - true_lam) / true_lam < 0.30
 
 
 # ---------------------------------------------------------------------------

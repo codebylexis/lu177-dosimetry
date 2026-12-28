@@ -6,20 +6,25 @@ MC-informed individualized Lu-177 DOTATATE dosing strategies.
 
 Central question
 ----------------
-Given 30% inter-patient biokinetic variability, what fraction of patients
-receiving the standard 7.4 GBq dose exceed the QUANTEC kidney tolerance
-limit of 23 Gy? And how much does MC-informed individualized dosing help?
+Given the inter-patient spread in biokinetic clearance, what fraction of
+patients receiving the standard 4 x 7.4 GBq course exceed the 23 Gy
+cumulative kidney tolerance limit? And how much does MC-informed
+individualized dosing help?
 
 Dosing strategies
 -----------------
-Standard     : fixed 7.4 GBq for all patients regardless of biology
-Individualized: compute the activity that delivers exactly target_kidney_Gy
-               to each patient's kidneys, clipped to the clinical range
-               3.7 - 18.5 GBq (approximately 0.5x - 2.5x standard dose)
+Standard      : the fixed 29.6 GBq course (4 cycles of 7.4 GBq) for everyone
+Individualized: prescribe the course activity that delivers target_kidney_Gy
+                to each patient's kidneys, clipped to 1-9 cycles. This mirrors
+                Garske-Roman et al. (2018), who gave cycles until the kidney
+                dose reached its limit. The per-patient dose rate is known
+                only from imaging, so it carries DOSIMETRY_UNCERTAINTY_CV
+                error: the strategy is informed, not clairvoyant.
 
 Patient outcomes
 ----------------
-Each patient is classified into exactly one of three categories:
+Each patient is classified into exactly one of three categories, on the
+cumulative dose delivered over the whole course:
   Optimal        : kidney dose <= tolerance AND tumor dose >= tumoricidal min
   Kidney toxicity: kidney dose > tolerance
   Under-treatment: kidney dose <= tolerance AND tumor dose < tumoricidal min
@@ -39,8 +44,9 @@ from dataclasses import dataclass
 from typing import Dict, Tuple, Optional
 
 from simulation import (
-    ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ,
+    ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ, STANDARD_COURSE_GBQ,
     KIDNEY_TOLERANCE_GY, TUMOR_MIN_GY, INTER_PATIENT_CV,
+    DOSIMETRY_UNCERTAINTY_CV,
 )
 
 
@@ -48,9 +54,11 @@ from simulation import (
 # Clinical activity range
 # ---------------------------------------------------------------------------
 
-ACTIVITY_MIN_GBQ = 3.7    # minimum prescribed activity (0.5x standard)
-ACTIVITY_MAX_GBQ = 18.5   # maximum prescribed activity (2.5x standard)
-TARGET_KIDNEY_GY = 20.0   # individualized target (3 Gy below QUANTEC limit)
+# Course activity bounds: 1 to 9 cycles of 7.4 GBq. Garske-Roman et al. (2018)
+# delivered 3 to 9 cycles under a dosimetry-guided protocol.
+ACTIVITY_MIN_GBQ = STANDARD_ACTIVITY_GBQ * 1    #  7.4 GBq
+ACTIVITY_MAX_GBQ = STANDARD_ACTIVITY_GBQ * 9    # 66.6 GBq
+TARGET_KIDNEY_GY = 20.0   # individualized target, 3 Gy below the 23 Gy limit
 
 
 # ---------------------------------------------------------------------------
@@ -64,6 +72,7 @@ def _simulate_standard_chunk(args: Tuple) -> Dict[str, np.ndarray]:
     Parameters
     ----------
     args : (n_chunk, activity_GBq, cv, seed)
+        activity_GBq is the cumulative activity over the whole course.
     """
     n_chunk, activity_GBq, cv, seed = args
     rng = np.random.default_rng(seed)
@@ -84,9 +93,17 @@ def _simulate_individualized_chunk(args: Tuple) -> Tuple[np.ndarray, np.ndarray,
 
     Parameters
     ----------
-    args : (n_chunk, target_kidney_Gy, cv, activity_min, activity_max, seed)
+    The prescribed activity is based on the kidney dose rate as *estimated*
+    from imaging, which carries dosimetry_cv relative error; the dose actually
+    delivered follows the patient's true biology.
+
+    Parameters
+    ----------
+    args : (n_chunk, target_kidney_Gy, cv, activity_min, activity_max,
+            dosimetry_cv, seed)
     """
-    n_chunk, target_kidney_Gy, cv, activity_min, activity_max, seed = args
+    (n_chunk, target_kidney_Gy, cv, activity_min, activity_max,
+     dosimetry_cv, seed) = args
     rng = np.random.default_rng(seed)
 
     pk = ORGAN_PARAMS["Kidneys"]
@@ -97,10 +114,13 @@ def _simulate_individualized_chunk(args: Tuple) -> Tuple[np.ndarray, np.ndarray,
     A_fast_k   = pk.A_fast   * rng.lognormal(0, cv * 0.8,  n_chunk)
     ca_k       = A_fast_k / pk.lam_fast + A_slow_k / lam_slow_k
 
-    activities = target_kidney_Gy / (pk.S_value * ca_k * 1000)
-    activities = np.clip(activities, activity_min, activity_max)
+    # Dose per GBq as measured for this patient, then the prescription.
+    dose_per_GBq_true = pk.S_value * ca_k * 1000
+    dose_per_GBq_est  = dose_per_GBq_true * rng.lognormal(0, dosimetry_cv, n_chunk)
+    activities = np.clip(target_kidney_Gy / dose_per_GBq_est,
+                         activity_min, activity_max)
 
-    kidney_doses = pk.S_value * ca_k * activities * 1000
+    kidney_doses = dose_per_GBq_true * activities
 
     A_slow_t   = pt.A_slow   * rng.lognormal(0, cv,        n_chunk)
     lam_slow_t = pt.lam_slow * rng.lognormal(0, cv * 0.5,  n_chunk)
@@ -137,13 +157,13 @@ def _make_chunks(n: int, n_workers: int, base_seed: int) -> list:
 
 def simulate_population(
     n: int,
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = 42,
     n_workers: Optional[int] = 1,
 ) -> Dict[str, np.ndarray]:
     """
-    Simulate absorbed doses for n patients at a fixed administered activity.
+    Simulate absorbed doses for n patients at a fixed course activity.
 
     The patient cohort is partitioned into n_workers chunks, simulated in
     parallel with multiprocessing.Pool when n_workers > 1. Each chunk receives an
@@ -153,7 +173,7 @@ def simulate_population(
     Parameters
     ----------
     n            : number of simulated patients
-    activity_GBq : administered activity in GBq (same for all patients)
+    activity_GBq : cumulative course activity in GBq (same for all patients)
     cv           : inter-patient coefficient of variation
     seed         : base random seed for reproducibility
     n_workers    : number of parallel workers (default: 1, no process pool)
@@ -186,14 +206,16 @@ def simulate_individualized(
     cv: float = INTER_PATIENT_CV,
     activity_min: float = ACTIVITY_MIN_GBQ,
     activity_max: float = ACTIVITY_MAX_GBQ,
+    dosimetry_cv: float = DOSIMETRY_UNCERTAINTY_CV,
     seed: int = 42,
     n_workers: Optional[int] = 1,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
-    Simulate individualized dosing: for each patient, solve for the
-    administered activity that delivers target_kidney_Gy to the kidneys.
+    Simulate individualized dosing: for each patient, solve for the course
+    activity that delivers target_kidney_Gy to the kidneys.
 
-    From D = S * CA * A  =>  A = target / (S * CA)
+    From D = S * CA * A  =>  A = target / (S * CA), with S * CA estimated
+    from imaging rather than known exactly.
 
     Activity is clipped to the clinical feasibility range [activity_min, activity_max].
     Runs in-process unless n_workers > 1.
@@ -202,7 +224,8 @@ def simulate_individualized(
     ----------
     n                : number of simulated patients
     target_kidney_Gy : target kidney absorbed dose (Gy)
-    activity_min/max : clinical activity bounds (GBq)
+    activity_min/max : course activity bounds (GBq)
+    dosimetry_cv     : relative error of the imaging-based dose estimate
     seed             : base random seed
     n_workers        : number of parallel workers (default: 1, no process pool)
 
@@ -215,8 +238,8 @@ def simulate_individualized(
     n_workers = min(n_workers, n)
 
     chunks = _make_chunks(n, n_workers, seed)
-    args   = [(size, target_kidney_Gy, cv, activity_min, activity_max, s)
-              for size, s in chunks]
+    args   = [(size, target_kidney_Gy, cv, activity_min, activity_max,
+               dosimetry_cv, s) for size, s in chunks]
 
     if n_workers == 1:
         results = [_simulate_individualized_chunk(args[0])]
@@ -254,6 +277,7 @@ class PopulationOutcomes:
 
     mean_kidney_dose:   float
     mean_tumor_dose:    float
+    mean_activity_GBq:  float = 0.0
 
 
 def classify_outcomes(
@@ -261,6 +285,7 @@ def classify_outcomes(
     tumor_doses: np.ndarray,
     kidney_limit: float = KIDNEY_TOLERANCE_GY,
     tumor_min: float = TUMOR_MIN_GY,
+    activities: Optional[np.ndarray] = None,
 ) -> PopulationOutcomes:
     """
     Classify each patient into one of three mutually exclusive outcome categories.
@@ -271,6 +296,7 @@ def classify_outcomes(
     tumor_doses  : array of tumor absorbed doses (Gy)
     kidney_limit : QUANTEC mean kidney dose tolerance (Gy)
     tumor_min    : minimum tumoricidal dose threshold (Gy)
+    activities   : course activity per patient (GBq), for reporting only
 
     Returns
     -------
@@ -296,6 +322,8 @@ def classify_outcomes(
         p_under_treatment = float(under_treatment.mean()),
         mean_kidney_dose  = float(kidney_doses.mean()),
         mean_tumor_dose   = float(tumor_doses.mean()),
+        mean_activity_GBq = float(np.mean(activities)) if activities is not None
+                            else STANDARD_COURSE_GBQ,
     )
 
 
@@ -337,13 +365,13 @@ def compare_dosing_strategies(
     """
     t0 = time.perf_counter()
 
-    std_doses = simulate_population(n, STANDARD_ACTIVITY_GBQ, cv, seed, n_workers)
+    std_doses = simulate_population(n, STANDARD_COURSE_GBQ, cv, seed, n_workers)
     std_out   = classify_outcomes(std_doses["Kidneys"], std_doses["Tumor"])
 
-    k_ind, t_ind, _ = simulate_individualized(
+    k_ind, t_ind, a_ind = simulate_individualized(
         n, target_kidney_Gy, cv, seed=seed, n_workers=n_workers
     )
-    ind_out = classify_outcomes(k_ind, t_ind)
+    ind_out = classify_outcomes(k_ind, t_ind, activities=a_ind)
 
     wall_time = time.perf_counter() - t0
 
@@ -363,6 +391,7 @@ def print_comparison(result: ComparisonResult) -> None:
     print("=" * 66)
     print(f"{'Metric':<30} {'Standard':>12} {'Individualized':>14}")
     print("-" * 66)
+    print(f"{'Mean course activity (GBq)':<30} {STANDARD_COURSE_GBQ:>12.1f} {i.mean_activity_GBq:>14.1f}")
     print(f"{'Mean kidney dose (Gy)':<30} {s.mean_kidney_dose:>12.1f} {i.mean_kidney_dose:>14.1f}")
     print(f"{'Mean tumor dose (Gy)':<30} {s.mean_tumor_dose:>12.1f} {i.mean_tumor_dose:>14.1f}")
     print(f"{'P(kidney toxicity)':<30} {s.p_kidney_toxicity:>12.1%} {i.p_kidney_toxicity:>14.1%}")

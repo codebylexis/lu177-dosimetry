@@ -20,8 +20,8 @@ Why this matters
 ----------------
 Standard dosimetry reports a single dose number with no uncertainty.
 The posterior predictive distribution shows that with 4 SPECT timepoints,
-the 95% credible interval for kidney dose can straddle the QUANTEC limit,
-so a single number would hide whether the patient is safe.
+the 95% credible interval for the course kidney dose can straddle the 23 Gy
+tolerance limit, so a single number would hide whether the patient is safe.
 """
 
 import numpy as np
@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from typing import Tuple, Dict
 
 from simulation import (
-    ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ, KIDNEY_TOLERANCE_GY,
+    ORGAN_PARAMS, STANDARD_COURSE_GBQ, KIDNEY_TOLERANCE_GY,
     time_activity_curve, absorbed_dose,
 )
 
@@ -42,18 +42,30 @@ from simulation import (
 SCAN_TIMES  = np.array([4.0, 24.0, 96.0, 168.0])  # hours post-injection
 SPECT_CV    = 0.08   # 8% measurement coefficient of variation
 
+# The demo patient. Retention 25% above the population mean puts the course
+# kidney dose within a Gy of the 23 Gy limit, which is the case where the
+# answer actually matters: a single point estimate cannot say whether this
+# patient is over it, but a posterior can give the probability.
+BORDERLINE_A_SLOW   = 0.0501
+BORDERLINE_LAM_SLOW = 0.01359
+
 
 def simulate_spect_measurements(
     organ: str = "Kidneys",
     scan_times: np.ndarray = SCAN_TIMES,
     noise_cv: float = SPECT_CV,
     seed: int = 17,
+    A_slow: float = BORDERLINE_A_SLOW,
+    lam_slow: float = BORDERLINE_LAM_SLOW,
 ) -> Tuple[np.ndarray, np.ndarray]:
     """
     Simulate SPECT activity measurements for a single patient.
 
     Measurements are log-normally distributed around the true TAC,
     with the specified coefficient of variation.
+
+    A_slow and lam_slow are that patient's true slow-component parameters,
+    defaulting to the borderline patient described above.
 
     Returns
     -------
@@ -62,7 +74,7 @@ def simulate_spect_measurements(
     rng = np.random.default_rng(seed)
     p = ORGAN_PARAMS[organ]
     true_vals = time_activity_curve(
-        scan_times, p.A_fast, p.lam_fast, p.A_slow, p.lam_slow
+        scan_times, p.A_fast, p.lam_fast, A_slow, lam_slow
     )
     observed = true_vals * rng.lognormal(0, noise_cv, len(scan_times))
     return observed, true_vals
@@ -76,13 +88,13 @@ def log_prior(A_slow: float, lam_slow: float) -> float:
     """
     Weakly informative priors anchored to population data.
 
-    A_slow    ~ N(0.18, 0.10^2)      -- from Sandstrom et al. 2013
-    lam_slow  ~ HalfNormal(0.012)    -- enforces positivity
+    A_slow    ~ N(0.040, 0.020^2)    -- population mean, weakly informative
+    lam_slow  ~ HalfNormal(0.020)    -- enforces positivity
     """
     if A_slow <= 0 or lam_slow <= 0:
         return -np.inf
-    lp  = stats.norm.logpdf(A_slow, 0.18, 0.10)
-    lp += stats.halfnorm.logpdf(lam_slow, scale=0.012)
+    lp  = stats.norm.logpdf(A_slow, 0.040, 0.020)
+    lp += stats.halfnorm.logpdf(lam_slow, scale=0.020)
     return lp
 
 
@@ -130,8 +142,10 @@ class MCMCResult:
     acceptance_rate: float
     n_burnin:        int
     posterior_doses: np.ndarray   # posterior predictive kidney dose (Gy)
-    true_dose:       float        # MIRD dose at true parameters
-    p_exceed_limit:  float        # P(dose > QUANTEC limit)
+    true_A_slow:     float        # the simulated patient's true A_slow
+    true_lam_slow:   float        # the simulated patient's true lam_slow
+    true_dose:       float        # MIRD dose at the patient's true parameters
+    p_exceed_limit:  float        # P(dose > tolerance limit)
 
 
 def metropolis_hastings(
@@ -140,9 +154,11 @@ def metropolis_hastings(
     organ: str = "Kidneys",
     n_samples: int = 20_000,
     n_burnin: int = 3_000,
-    prop_A_slow: float = 0.015,
-    prop_lam_slow: float = 0.0004,
+    prop_A_slow: float = 0.0035,
+    prop_lam_slow: float = 0.0012,
     seed: int = 17,
+    true_A_slow: float = BORDERLINE_A_SLOW,
+    true_lam_slow: float = BORDERLINE_LAM_SLOW,
 ) -> MCMCResult:
     """
     Symmetric Gaussian random-walk Metropolis-Hastings for (A_slow, lam_slow).
@@ -163,6 +179,8 @@ def metropolis_hastings(
     prop_A_slow   : proposal standard deviation for A_slow
     prop_lam_slow : proposal standard deviation for lam_slow
     seed          : random seed
+    true_A_slow   : the simulated patient's true A_slow, for reporting error
+    true_lam_slow : the simulated patient's true lam_slow
 
     Returns
     -------
@@ -200,14 +218,13 @@ def metropolis_hastings(
     organ_p = ORGAN_PARAMS[organ]
     post_doses = np.array([
         absorbed_dose(organ_p.A_fast, organ_p.lam_fast, s[0], s[1],
-                      organ_p.S_value, STANDARD_ACTIVITY_GBQ)
+                      organ_p.S_value, STANDARD_COURSE_GBQ)
         for s in post_samples[::5]   # thin by 5 to reduce autocorrelation
     ])
 
     true_dose = absorbed_dose(
-        organ_p.A_fast, organ_p.lam_fast,
-        organ_p.A_slow, organ_p.lam_slow,
-        organ_p.S_value, STANDARD_ACTIVITY_GBQ,
+        organ_p.A_fast, organ_p.lam_fast, true_A_slow, true_lam_slow,
+        organ_p.S_value, STANDARD_COURSE_GBQ,
     )
 
     return MCMCResult(
@@ -215,6 +232,8 @@ def metropolis_hastings(
         acceptance_rate = accept_rate,
         n_burnin        = n_burnin,
         posterior_doses = post_doses,
+        true_A_slow     = true_A_slow,
+        true_lam_slow   = true_lam_slow,
         true_dose       = true_dose,
         p_exceed_limit  = float((post_doses > KIDNEY_TOLERANCE_GY).mean()),
     )
@@ -245,7 +264,6 @@ def posterior_summary(result: MCMCResult, organ: str = "Kidneys") -> Dict:
     -------
     dict with mean, std, 95% CI for each parameter and the dose
     """
-    p = ORGAN_PARAMS[organ]
     sp = result.samples
 
     def ci(arr):
@@ -253,14 +271,14 @@ def posterior_summary(result: MCMCResult, organ: str = "Kidneys") -> Dict:
 
     return {
         "A_slow": {
-            "true":  p.A_slow,
+            "true":  result.true_A_slow,
             "mean":  float(sp[:, 0].mean()),
             "std":   float(sp[:, 0].std()),
             "ci95":  ci(sp[:, 0]),
             "ess":   effective_sample_size(sp[:, 0]),
         },
         "lam_slow": {
-            "true":  p.lam_slow,
+            "true":  result.true_lam_slow,
             "mean":  float(sp[:, 1].mean()),
             "std":   float(sp[:, 1].std()),
             "ci95":  ci(sp[:, 1]),

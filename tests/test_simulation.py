@@ -10,12 +10,37 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import numpy as np
 import pytest
 from simulation import (
-    ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ,
-    KIDNEY_TOLERANCE_GY,
+    ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ, STANDARD_COURSE_GBQ,
+    KIDNEY_TOLERANCE_GY, LU177_DECAY_RATE,
     time_activity_curve, cumulated_activity, absorbed_dose,
     compute_reference_doses, sample_patient_doses, naive_mc_dose,
     convergence_experiment, expected_dose,
 )
+
+
+# ---------------------------------------------------------------------------
+# Physical plausibility of the parameter set
+# ---------------------------------------------------------------------------
+
+class TestParametersArePhysical:
+    """Activity cannot leave an organ more slowly than Lu-177 decays."""
+
+    @pytest.mark.parametrize("organ", list(ORGAN_PARAMS))
+    def test_clearance_at_least_physical_decay(self, organ):
+        p = ORGAN_PARAMS[organ]
+        assert p.lam_slow >= LU177_DECAY_RATE, (
+            f"{organ} slow clearance {p.lam_slow:.5f}/h is slower than "
+            f"Lu-177 decay ({LU177_DECAY_RATE:.5f}/h), which is impossible"
+        )
+        assert p.lam_fast > p.lam_slow
+
+    @pytest.mark.parametrize("organ", list(ORGAN_PARAMS))
+    def test_uptake_is_a_sensible_fraction(self, organ):
+        p = ORGAN_PARAMS[organ]
+        assert 0 < p.A_fast + p.A_slow < 0.5
+
+    def test_standard_course_is_four_cycles(self):
+        assert STANDARD_COURSE_GBQ == pytest.approx(29.6)
 
 
 # ---------------------------------------------------------------------------
@@ -92,12 +117,18 @@ class TestCumulatedActivity:
 
 class TestAbsorbedDose:
     def test_kidney_reference_dose(self):
-        """Kidney dose at population-mean params is well above QUANTEC limit."""
+        """Kidney dose over a standard course matches the NETTER-1 label."""
         p = ORGAN_PARAMS["Kidneys"]
         dose = absorbed_dose(p.A_fast, p.lam_fast, p.A_slow, p.lam_slow,
-                             p.S_value, STANDARD_ACTIVITY_GBQ)
-        # Reference is ~27.6 Gy; at minimum it should exceed QUANTEC limit
-        assert dose > KIDNEY_TOLERANCE_GY
+                             p.S_value, STANDARD_COURSE_GBQ)
+        assert dose == pytest.approx(19.4, rel=0.02)
+
+    def test_mean_patient_is_below_tolerance(self):
+        """The average patient is under the limit; the spread is the problem."""
+        p = ORGAN_PARAMS["Kidneys"]
+        dose = absorbed_dose(p.A_fast, p.lam_fast, p.A_slow, p.lam_slow,
+                             p.S_value, STANDARD_COURSE_GBQ)
+        assert dose < KIDNEY_TOLERANCE_GY
 
     def test_scales_linearly_with_activity(self):
         """D is linear in administered activity by the MIRD formula."""
@@ -138,10 +169,17 @@ class TestComputeReferenceDoses:
         for organ, dose in compute_reference_doses().items():
             assert dose > 0, f"Non-positive reference dose for {organ}"
 
-    def test_kidney_exceeds_quantec(self):
-        """At population-mean params, kidneys are above safe threshold."""
-        doses = compute_reference_doses()
-        assert doses["Kidneys"] > KIDNEY_TOLERANCE_GY
+    @pytest.mark.parametrize("organ,label_Gy", [
+        ("Kidneys", 19.4), ("Liver", 8.9), ("Spleen", 25.1), ("Red Marrow", 1.0),
+    ])
+    def test_matches_netter1_label_dosimetry(self, organ, label_Gy):
+        """Course doses reproduce FDA label Table 3 (NETTER-1) within 5%."""
+        assert compute_reference_doses()[organ] == pytest.approx(label_Gy, rel=0.05)
+
+    def test_tumor_matches_published_lesion_dose(self):
+        """Median lesion dose ~32 Gy per 7.4 GBq cycle (Santoro et al. 2024)."""
+        per_cycle = compute_reference_doses(STANDARD_ACTIVITY_GBQ)["Tumor"]
+        assert per_cycle == pytest.approx(32.0, rel=0.05)
 
     def test_scales_with_activity(self):
         d1 = compute_reference_doses(7.4)

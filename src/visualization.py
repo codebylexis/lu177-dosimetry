@@ -87,7 +87,7 @@ def plot_baseline_convergence(
     fig.patch.set_facecolor('#0d1117')
     fig.suptitle(
         'Part 1 -- Baseline Monte Carlo Dosimetry\n'
-        'Kidney Absorbed Dose Estimation, Lu-177 DOTATATE',
+        'Mean Course Kidney Dose, Lu-177 DOTATATE',
         fontsize=12, color='#e6edf3', y=1.03, fontweight='bold',
     )
 
@@ -143,7 +143,7 @@ def plot_variance_reduction(
     fig.patch.set_facecolor('#0d1117')
     fig.suptitle(
         'Part 2 -- Variance Reduction for Patient Dosimetry\n'
-        'Kidney Absorbed Dose Estimation across Simulated Patients',
+        'Mean Course Kidney Dose across Simulated Patients',
         fontsize=12, color='#e6edf3', y=1.03, fontweight='bold',
     )
 
@@ -199,17 +199,16 @@ def plot_mcmc_results(
       [2,0:2] Posterior predictive dose + QUANTEC limit + exceedance
       [2,2]   Autocorrelation function of A_slow chain
     """
-    from simulation import ORGAN_PARAMS, KIDNEY_TOLERANCE_GY
+    from simulation import KIDNEY_TOLERANCE_GY
 
     _apply_style()
     sp = mcmc_result.samples
-    p  = ORGAN_PARAMS[organ]
 
     fig = plt.figure(figsize=(14, 11))
     fig.patch.set_facecolor('#0d1117')
     fig.suptitle(
         'Part 3 -- Bayesian Biokinetic Parameter Estimation via MCMC\n'
-        'Kidney Dosimetry Uncertainty from 4-Timepoint SPECT Data',
+        'Course Kidney Dose for One Borderline Patient, 4-Timepoint SPECT',
         fontsize=12, color='#e6edf3', y=1.01, fontweight='bold',
     )
     gs = gridspec.GridSpec(3, 3, figure=fig, hspace=0.52, wspace=0.38)
@@ -217,8 +216,8 @@ def plot_mcmc_results(
     # Trace -- A_slow
     ax = fig.add_subplot(gs[0, :2])
     ax.plot(sp[:, 0], color=PURPLE, lw=0.5, alpha=0.85)
-    ax.axhline(p.A_slow, color=GOLD, lw=1.8, ls='--',
-               label=f'True A_slow = {p.A_slow}')
+    ax.axhline(mcmc_result.true_A_slow, color=GOLD, lw=1.8, ls='--',
+               label=f'True A_slow = {mcmc_result.true_A_slow:.4f}')
     ax.set_xlabel('Post-burnin iteration')
     ax.set_ylabel('A_slow')
     ax.set_title('Trace -- Slow-Component Amplitude  (A_slow)')
@@ -227,8 +226,8 @@ def plot_mcmc_results(
     # Trace -- lam_slow
     ax = fig.add_subplot(gs[1, :2])
     ax.plot(sp[:, 1], color=TEAL, lw=0.5, alpha=0.85)
-    ax.axhline(p.lam_slow, color=GOLD, lw=1.8, ls='--',
-               label=f'True lam_slow = {p.lam_slow:.4f} /h')
+    ax.axhline(mcmc_result.true_lam_slow, color=GOLD, lw=1.8, ls='--',
+               label=f'True lam_slow = {mcmc_result.true_lam_slow:.5f} /h')
     ax.set_xlabel('Post-burnin iteration')
     ax.set_ylabel('lam_slow  (/h)')
     ax.set_title('Trace -- Slow-Component Clearance Rate  (lam_slow)')
@@ -238,9 +237,9 @@ def plot_mcmc_results(
     ax = fig.add_subplot(gs[0, 2])
     ax.hist(sp[:, 0], bins=55, color=PURPLE, alpha=0.85,
             density=True, edgecolor='none')
-    ax.axvline(p.A_slow, color=GOLD, lw=2, ls='--', label='True')
+    ax.axvline(mcmc_result.true_A_slow, color=GOLD, lw=2, ls='--', label='True')
     ax.axvline(sp[:, 0].mean(), color=PINK, lw=2,
-               label=f'Mean = {sp[:,0].mean():.3f}')
+               label=f'Mean = {sp[:,0].mean():.4f}')
     ax.set_xlabel('A_slow')
     ax.set_title('Posterior -- A_slow')
     ax.legend(); ax.grid(True)
@@ -249,7 +248,7 @@ def plot_mcmc_results(
     ax = fig.add_subplot(gs[1, 2])
     ax.hist(sp[:, 1], bins=55, color=TEAL, alpha=0.85,
             density=True, edgecolor='none')
-    ax.axvline(p.lam_slow, color=GOLD, lw=2, ls='--', label='True')
+    ax.axvline(mcmc_result.true_lam_slow, color=GOLD, lw=2, ls='--', label='True')
     ax.axvline(sp[:, 1].mean(), color=PINK, lw=2,
                label=f'Mean = {sp[:,1].mean():.5f}')
     ax.set_xlabel('lam_slow (/h)')
@@ -266,7 +265,7 @@ def plot_mcmc_results(
     ax.axvline(pd_.mean(), color=PINK, lw=2,
                label=f'Post. mean = {pd_.mean():.1f} Gy')
     ax.axvline(KIDNEY_TOLERANCE_GY, color=RED, lw=2.5, ls='-.',
-               label=f'QUANTEC limit = {KIDNEY_TOLERANCE_GY} Gy')
+               label=f'Tolerance limit = {KIDNEY_TOLERANCE_GY} Gy')
     x_ex = np.linspace(
         KIDNEY_TOLERANCE_GY,
         min(pd_.max(), pd_.mean() + 4 * pd_.std()), 100
@@ -277,9 +276,9 @@ def plot_mcmc_results(
                         label=f'P(exceed) = {mcmc_result.p_exceed_limit:.1%}')
     except Exception:
         pass
-    ax.set_xlabel('Predicted kidney dose  (Gy)')
+    ax.set_xlabel('Predicted kidney dose over the course  (Gy)')
     ax.set_ylabel('Density')
-    ax.set_title('Posterior Predictive Dose + Safety Exceedance Probability')
+    ax.set_title('Posterior Predictive Course Dose + Exceedance Probability')
     ax.legend(fontsize=8); ax.grid(True)
 
     # ACF
@@ -329,7 +328,7 @@ def plot_population_analysis(
     fig.patch.set_facecolor('#0d1117')
     fig.suptitle(
         'Part 4 -- Population Dosimetry and Clinical Safety Analysis\n'
-        'Standard vs. MC-Informed Individualized Lu-177 DOTATATE Dosing',
+        'Fixed 29.6 GBq Course vs. Dosimetry-Guided Individualized Dosing',
         fontsize=12, color='#e6edf3', y=1.02, fontweight='bold',
     )
 
@@ -337,15 +336,15 @@ def plot_population_analysis(
     ax = axes[0, 0]
     ax.hist(s.kidney_doses, bins=80, alpha=0.6, color=PURPLE, density=True,
             edgecolor='none',
-            label=f'Standard 7.4 GBq  (P(toxicity) = {s.p_kidney_toxicity:.1%})')
+            label=f'Standard course  (P(toxicity) = {s.p_kidney_toxicity:.1%})')
     ax.hist(i.kidney_doses, bins=80, alpha=0.6, color=TEAL, density=True,
             edgecolor='none',
             label=f'Individualized  (P(toxicity) = {i.p_kidney_toxicity:.1%})')
     ax.axvline(KIDNEY_TOLERANCE_GY, color=RED, lw=2.5, ls='-.',
-               label=f'QUANTEC limit = {KIDNEY_TOLERANCE_GY} Gy')
-    ax.set_xlabel('Kidney absorbed dose  (Gy)')
+               label=f'Tolerance limit = {KIDNEY_TOLERANCE_GY} Gy')
+    ax.set_xlabel('Kidney absorbed dose over the course  (Gy)')
     ax.set_ylabel('Density')
-    ax.set_title('Kidney Dose Distribution -- Population Level')
+    ax.set_title('Kidney Dose Distribution -- Whole Course')
     ax.legend(fontsize=8); ax.grid(True)
 
     # Tumor dose distributions
@@ -357,15 +356,15 @@ def plot_population_analysis(
             edgecolor='none',
             label=f'Individualized  (P(under-tx) = {i.p_under_treatment:.1%})')
     ax.axvline(TUMOR_MIN_GY, color=GOLD, lw=2.5, ls='-.',
-               label=f'Min tumoricidal = {TUMOR_MIN_GY} Gy')
-    ax.set_xlabel('Tumor absorbed dose  (Gy)')
+               label=f'Tumor control = {TUMOR_MIN_GY} Gy')
+    ax.set_xlabel('Tumor absorbed dose over the course  (Gy)')
     ax.set_ylabel('Density')
-    ax.set_title('Tumor Dose Distribution -- Population Level')
+    ax.set_title('Tumor Dose Distribution -- Whole Course')
     ax.legend(fontsize=8); ax.grid(True)
 
     # Scatter plots
     for ax, outcomes, title in [
-        (axes[1, 0], s, 'Standard Dosing -- Kidney vs. Tumor Dose'),
+        (axes[1, 0], s, 'Standard Course -- Kidney vs. Tumor Dose'),
         (axes[1, 1], i, 'Individualized Dosing -- Kidney vs. Tumor Dose'),
     ]:
         step = max(1, outcomes.n_patients // 2000)

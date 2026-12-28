@@ -202,12 +202,17 @@ class TestCompareDosingStrategies:
         assert (comparison.individualized.p_optimal
                 > comparison.standard.p_optimal)
 
-    def test_standard_kidney_dose_above_quantec(self, comparison):
-        """Standard dosing drives mean kidney dose above QUANTEC limit."""
-        assert comparison.standard.mean_kidney_dose > KIDNEY_TOLERANCE_GY
+    def test_standard_dosing_puts_many_patients_over_the_limit(self, comparison):
+        """The mean patient is under the limit, but a large minority is not."""
+        assert comparison.standard.mean_kidney_dose < KIDNEY_TOLERANCE_GY
+        assert comparison.standard.p_kidney_toxicity > 0.20
 
     def test_individualized_kidney_dose_below_quantec(self, comparison):
         assert comparison.individualized.mean_kidney_dose < KIDNEY_TOLERANCE_GY
+
+    def test_individualized_toxicity_is_not_zero(self, comparison):
+        """Dosimetry is estimated from imaging, so some patients still exceed."""
+        assert comparison.individualized.p_kidney_toxicity > 0.0
 
     def test_rates_sum_to_one(self, comparison):
         for outcome in [comparison.standard, comparison.individualized]:

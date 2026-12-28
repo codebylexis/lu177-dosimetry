@@ -9,15 +9,17 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import numpy as np
 import pytest
-from simulation import compute_reference_doses, expected_dose, ORGAN_PARAMS
+from simulation import expected_dose, ORGAN_PARAMS
 from variance_reduction import (
     antithetic_variates, control_variates,
     importance_sampling, quasi_monte_carlo,
     benchmark_vrf,
 )
 
-KIDNEY_REF = compute_reference_doses()["Kidneys"]
-RTOL = 0.10   # 10% relative tolerance for stochastic estimators at n=5000
+# Estimators target the population-average dose, which log-normal spread
+# lifts above the dose at mean parameters.
+KIDNEY_REF = expected_dose("Kidneys")
+RTOL = 0.05   # relative tolerance for stochastic estimators at n=5000
 
 
 # ---------------------------------------------------------------------------

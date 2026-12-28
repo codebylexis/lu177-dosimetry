@@ -12,10 +12,16 @@ Organ time-activity curves follow a bi-exponential model:
 Absorbed dose is computed via the MIRD formula:
     D = S * cumulated_activity * administered_activity
 
-Parameters sourced from:
-  - Sandstrom et al. (2013), J Nucl Med 54(1):33-41
-  - ICRP Publication 53 (S-values for Lu-177)
-  - QUANTEC kidney tolerance: Dawson et al. (2010)
+A treatment course is 4 cycles of 7.4 GBq (29.6 GBq cumulative), the
+FDA-approved schedule. Absorbed doses accumulate across the course, and the
+kidney tolerance limit applies to that cumulative dose, not to one cycle.
+
+Calibration
+-----------
+Parameters are calibrated so that the dose at population-mean values
+reproduces the NETTER-1 dosimetry reported in the FDA label (Table 3):
+kidneys 19.4, spleen 25.1, liver 8.9 and red marrow 1.0 Gy per 29.6 GBq
+course. Sources are cited per constant below.
 """
 
 import numpy as np
@@ -38,21 +44,56 @@ class OrganParams:
     S_value:    float   # MIRD S-value (Gy per MBq·h)
 
 
-# Population-mean biokinetic parameters (Sandstrom et al. 2013, Table 3)
-# S-values for Lu-177 from ICRP Publication 53
+# Lu-177 physical decay: half-life 6.647 d. No effective clearance rate can
+# be slower than this, because activity cannot leave an organ more slowly
+# than it decays.
+LU177_HALFLIFE_H  = 6.647 * 24
+LU177_DECAY_RATE  = np.log(2) / LU177_HALFLIFE_H   # 0.00434 /h
+
+# Slow-component effective half-lives, median over patients, from
+# Hanscheid et al. (2018) J Nucl Med 59(1):75-81: kidneys 51 h, liver 67 h,
+# spleen 68 h, tumor 77 h. Red marrow follows the late blood phase (~26 h,
+# Sandstrom et al. 2013). The fast component is early vascular washout.
+# Amplitudes are then set so the dose at these parameters reproduces the
+# NETTER-1 label dosimetry (kidneys, liver, spleen, red marrow) and the
+# median lesion dose of 32 Gy per cycle (Santoro et al. 2024, J Nucl Med).
+# S-values are IDAC-Dose 2.1 adult-male self-dose values as tabulated by the
+# EANM (Sjogreen Gleisner et al. 2022, Eur J Nucl Med Mol Imaging 49:1778),
+# converted from mGy/(MBq*h); the tumor uses local energy deposition over a
+# 20 g lesion (0.0853 mJ/(MBq*h) per gram of tissue).
 ORGAN_PARAMS: Dict[str, OrganParams] = {
-    "Tumor":      OrganParams(0.10, 0.080, 0.15, 0.0030,   20.0, 2.1e-4),
-    "Kidneys":    OrganParams(0.12, 0.060, 0.18, 0.0045,  290.0, 8.4e-5),
-    "Liver":      OrganParams(0.08, 0.050, 0.06, 0.0020, 1800.0, 1.2e-5),
-    "Spleen":     OrganParams(0.05, 0.070, 0.04, 0.0025,  150.0, 1.6e-4),
-    "Red Marrow": OrganParams(0.02, 0.040, 0.01, 0.0010, 1500.0, 3.1e-5),
+    "Tumor":      OrganParams(0.0105, 0.1733, 0.0086, 0.00900,   20.0, 4.27e-3),
+    "Kidneys":    OrganParams(0.0444, 0.1733, 0.0401, 0.01359,  422.0, 2.04e-4),
+    "Liver":      OrganParams(0.0551, 0.1733, 0.0790, 0.01035, 2360.0, 3.76e-5),
+    "Spleen":     OrganParams(0.0194, 0.1733, 0.0217, 0.01019,  228.4, 3.77e-4),
+    "Red Marrow": OrganParams(0.0324, 0.4621, 0.0249, 0.02666, 1394.0, 3.49e-5),
 }
 
 # Clinical constants
-STANDARD_ACTIVITY_GBQ = 7.4   # GBq per treatment cycle (FDA-approved dose)
-KIDNEY_TOLERANCE_GY   = 23.0  # Gy  — QUANTEC mean kidney dose limit
-TUMOR_MIN_GY          = 40.0  # Gy  — minimum estimated tumoricidal threshold
-INTER_PATIENT_CV      = 0.30  # 30% coefficient of variation (Sandstrom 2013)
+STANDARD_ACTIVITY_GBQ = 7.4    # GBq per cycle (FDA-approved dose)
+N_CYCLES_STANDARD     = 4      # cycles in a standard course
+STANDARD_COURSE_GBQ   = STANDARD_ACTIVITY_GBQ * N_CYCLES_STANDARD   # 29.6 GBq
+
+# Cumulative kidney tolerance for the whole course, not for one cycle. Used as
+# the stopping rule in the 200-patient dosimetry-guided study of
+# Garske-Roman et al. (2018), Eur J Nucl Med Mol Imaging 45:970-988, and
+# consistent with the QUANTEC external-beam limit (Dawson et al. 2010).
+KIDNEY_TOLERANCE_GY   = 23.0
+
+# Cumulative lesion dose above which every lesion was controlled (no volume
+# increase > 20%) in Santoro et al. (2024), J Nucl Med 65:1000-1006.
+TUMOR_MIN_GY          = 95.0
+
+# Inter-patient spread of the slow-component amplitude. Calibrated so the
+# simulated kidney dose has CV ~0.44, matching the NETTER-1 label
+# (0.295/0.654 = 45%); Sandstrom et al. (2013) quartiles imply ~32%.
+INTER_PATIENT_CV      = 0.40
+
+# Uncertainty of a patient's kidney dose per GBq as estimated from clinical
+# imaging, used to keep individualized dosing from assuming perfect knowledge.
+# Single-time-point methods deviate from full dosimetry by roughly -9% to +17%
+# (Hanscheid et al. 2018); 10% is a representative 1-sigma value.
+DOSIMETRY_UNCERTAINTY_CV = 0.10
 
 
 # ---------------------------------------------------------------------------
@@ -101,7 +142,7 @@ def absorbed_dose(
     A_fast: float, lam_fast: float,
     A_slow: float, lam_slow: float,
     S_value: float,
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
 ) -> float:
     """
     MIRD absorbed dose formula.
@@ -126,7 +167,7 @@ def absorbed_dose(
 # ---------------------------------------------------------------------------
 
 def compute_reference_doses(
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
 ) -> Dict[str, float]:
     """
     Compute absorbed dose for each organ at population-mean parameters.
@@ -148,7 +189,7 @@ def compute_reference_doses(
 
 def expected_dose(
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
 ) -> float:
     """
@@ -175,7 +216,7 @@ def expected_dose(
 def sample_patient_doses(
     n: int,
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = None,
 ) -> np.ndarray:
@@ -217,7 +258,7 @@ def sample_patient_doses(
 def naive_mc_dose(
     n: int,
     organ: str = "Kidneys",
-    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    activity_GBq: float = STANDARD_COURSE_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = None,
 ) -> Tuple[float, float]:
@@ -276,7 +317,8 @@ def convergence_experiment(
 
 if __name__ == "__main__":
     doses = compute_reference_doses()
-    print("Reference absorbed doses at 7.4 GBq:")
+    print(f"Reference absorbed doses for a {STANDARD_COURSE_GBQ:.1f} GBq course "
+          f"({N_CYCLES_STANDARD} x {STANDARD_ACTIVITY_GBQ} GBq):")
     print("-" * 40)
     for organ, dose in doses.items():
         flag = " <-- exceeds QUANTEC limit" if organ == "Kidneys" and dose > KIDNEY_TOLERANCE_GY else ""
