@@ -30,8 +30,9 @@ for the dose at mean parameters; they are not the same number.
 
 The tumor is calibrated differently, to a published *median* lesion dose
 (Hebert et al. 2024), so compute_reference_doses() is the right comparison
-there: a median is preserved under the monotone transform from parameters
-to dose, while a mean is not.
+there: a median is approximately preserved under the transform from
+parameters to dose, while a mean is not. Only approximately, because each
+dose combines several random parameters rather than transforming just one.
 
 Sources are cited per constant below.
 """

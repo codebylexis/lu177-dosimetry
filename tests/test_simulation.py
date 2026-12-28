@@ -183,7 +183,7 @@ class TestComputeReferenceDoses:
         """
         Median lesion dose ~32 Gy per 7.4 GBq cycle (Hebert et al. 2024).
 
-        That figure is a median, which is preserved under the monotone map
+        That figure is a median, which is approximately preserved under the map
         from parameters to dose, so it is checked against the simulated
         median rather than against expected_dose().
         """

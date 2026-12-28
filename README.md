@@ -47,7 +47,7 @@ lu177-dosimetry/
 │   ├── simulation.py          # biokinetic model + naive MC estimator
 │   ├── variance_reduction.py  # antithetic, control variates, IS, QMC
 │   ├── mcmc.py                # Metropolis-Hastings MCMC + posterior analysis
-│   ├── population_analysis.py # 8,000-patient safety simulation
+│   ├── population_analysis.py # population-level safety simulation
 │   └── visualization.py       # all plotting functions
 │
 ├── api/
@@ -181,8 +181,10 @@ convex function of the sampled parameters, so the average dose across patients
 is about 10% higher than the dose of a patient with average parameters. The
 NETTER-1 figures are averages over patients, so they are matched against the
 simulated mean (`expected_dose()`). The lesion figure is a median, which is
-preserved under the map from parameters to dose, so it is matched against the
-simulated median instead.
+approximately preserved under the map from parameters to dose, so it is matched
+against the simulated median instead. The preservation is only approximate
+because each dose combines several random parameters rather than transforming a
+single one.
 
 | Organ | Model (population mean) | Published |
 |---|---|---|
@@ -224,7 +226,7 @@ quantity a treatment decision actually needs.
 
 ### Population Analysis
 
-8,000 simulated patients with log-normal biokinetic variability. Three outcome
+Simulated patients with log-normal biokinetic variability. Three outcome
 categories, judged on the dose accumulated over the whole course: optimal
 (kidney safe + tumor dose above the control threshold), kidney toxicity risk,
 and under-treatment.
@@ -250,7 +252,8 @@ Passing `n_workers > 1` splits the cohort into separately seeded chunks run with
 | Mean kidney dose | 19.4 Gy | 20.0 Gy |
 | Mean course activity | 29.6 GBq | 35.7 GBq |
 
-From 200,000 simulated patients (seed 42); the figures use 8,000.
+From 200,000 simulated patients (seed 42). The figures come from a separate
+8,000-patient run, so they read 27.2% and 7.2% rather than 26.4% and 7.4%.
 
 Two things are worth saying out loud when reading this table. First, the mean
 kidney dose under fixed dosing (19.4 Gy) is well *below* the 23 Gy limit, and a
@@ -319,7 +322,7 @@ The techniques here are closely related to methods used throughout modern ML:
 ## References
 
 - FDA prescribing information for lutetium Lu 177 dotatate, Table 3 (NETTER-1 dosimetry, n=20).
-- Bodei et al. (2025). Dosimetry of [177Lu]Lu-DOTATATE in patients with advanced midgut neuroendocrine tumors: results from NETTER-1. *J Nucl Med*, 66(3), 449-456.
+- Bodei et al. (2025). Dosimetry of [177Lu]Lu-DOTATATE in patients with advanced midgut neuroendocrine tumors: results from a substudy of the phase III NETTER-1 trial. *J Nucl Med*, 66(3), 449-456.
 - Sjögreen Gleisner et al. (2022). EANM dosimetry committee recommendations for dosimetry of 177Lu-labelled somatostatin-receptor- and PSMA-targeting ligands. *Eur J Nucl Med Mol Imaging*, 49(6), 1778-1809.
 - Hänscheid et al. (2018). Dose mapping after endoradiotherapy with 177Lu-DOTATATE/DOTATOC by a single measurement after 4 days. *J Nucl Med*, 59(1), 75-81.
 - Garske-Román et al. (2018). Prospective observational study of 177Lu-DOTA-octreotate therapy in 200 patients. *Eur J Nucl Med Mol Imaging*, 45(6), 970-988.

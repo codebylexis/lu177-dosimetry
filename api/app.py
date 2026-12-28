@@ -212,9 +212,9 @@ def simulate_population(req: PopulationRequest):
     Simulates req.n_patients patients under both strategies and returns
     outcome statistics.
 
-    The key result: the fixed 29.6 GBq course places ~34% of simulated patients
+    The key result: the fixed 29.6 GBq course places ~26% of simulated patients
     above the 23 Gy cumulative kidney limit; individualized dosing informed by
-    imaging reduces that to ~8%.
+    imaging reduces that to ~7%.
 
     Note: this is a synchronous handler (def, not async def), which is
     correct for CPU-bound work in FastAPI — uvicorn runs it in a thread
