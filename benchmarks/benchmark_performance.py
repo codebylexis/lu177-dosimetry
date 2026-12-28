@@ -5,7 +5,7 @@ Systematic runtime and accuracy benchmarks for all simulation components.
 
 Measures
 --------
-1. Population simulation:  wall time vs. patient count, speedup vs. cores
+1. Population simulation:  wall time vs. number of worker processes
 2. Variance reduction:     VRF and runtime vs. sample size
 3. MCMC:                   ESS per second vs. chain length
 4. NumPy vectorization:    confirms key hot paths are fully vectorized

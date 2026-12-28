@@ -9,13 +9,13 @@ Variance reduction factor (VRF) = Var(Naive MC) / Var(method).
 Methods implemented
 -------------------
 1. Antithetic Variates   -- pairs each draw with its log-normal mirror
-2. Control Variates      -- uses fast-component CA as a correlated control
+2. Control Variates      -- uses slow-component amplitude as a correlated control
 3. Importance Sampling   -- oversamples the high-dose tail
-4. Quasi-Monte Carlo     -- Halton low-discrepancy sequences (bases 2, 3, 5)
+4. Quasi-Monte Carlo     -- scrambled Halton low-discrepancy sequences
 """
 
 import numpy as np
-from scipy.stats import norm as sp_norm
+from scipy.stats import norm as sp_norm, qmc
 from typing import Tuple, Dict
 
 from simulation import ORGAN_PARAMS, INTER_PATIENT_CV, STANDARD_ACTIVITY_GBQ
@@ -84,8 +84,9 @@ def control_variates(
     """
     Control variates estimator.
 
-    Control: fast-component cumulated activity g = A_fast_s / lam_fast
-    Known expectation: E[g] = A_fast / lam_fast  (analytical)
+    Control: slow-component amplitude g = A_slow_s, which drives most of
+    the dose variance.
+    Known expectation: E[g] = A_slow * exp(cv^2 / 2)  (log-normal mean)
 
     Adjusted estimator:
         D_adj = D + c* * (g - E[g])
@@ -103,8 +104,8 @@ def control_variates(
     ca    = A_fast_s / p.lam_fast + A_slow_s / lam_slow_s
     doses = p.S_value * ca * activity_GBq * 1000
 
-    ctrl   = A_fast_s / p.lam_fast          # control variate
-    E_ctrl = p.A_fast / p.lam_fast          # analytical expectation
+    ctrl   = A_slow_s                          # control variate
+    E_ctrl = p.A_slow * np.exp(cv**2 / 2)      # log-normal mean
 
     cov_mat = np.cov(doses, ctrl)
     c_star  = -cov_mat[0, 1] / cov_mat[1, 1]
@@ -153,7 +154,7 @@ def importance_sampling(
     # Likelihood ratio: dP/dQ for each shifted dimension
     lr = np.exp(
         -shift       * z_As + 0.5 * shift**2
-        + shift*0.3  * z_ls - 0.5 * (shift * 0.3)**2
+        + shift*0.3  * z_ls + 0.5 * (shift * 0.3)**2
         - shift*0.5  * z_Af + 0.5 * (shift * 0.5)**2
     )
     weighted = doses * lr
@@ -192,20 +193,21 @@ def quasi_monte_carlo(
     seed: int = None,
 ) -> Tuple[float, float]:
     """
-    Quasi-Monte Carlo estimator using Halton sequences.
+    Quasi-Monte Carlo estimator using a scrambled Halton sequence.
 
-    Three independent Halton sequences (bases 2, 3, 5) drive the three
-    biokinetic parameters. Transformed through the standard normal
-    inverse CDF (norm.ppf) to produce quasi-normal draws.
+    A 3-dimensional scrambled Halton sequence (scipy.stats.qmc) drives the
+    three biokinetic parameters. Transformed through the standard normal
+    inverse CDF (norm.ppf) to produce quasi-normal draws. Scrambling makes
+    the estimate depend on the seed, so its variance can be measured
+    across repeated trials; a fixed seed gives a reproducible result.
 
     Particularly effective in low dimensions (d <= 10) for smooth
     integrands. Advantage diminishes in high dimensions.
     """
     p = ORGAN_PARAMS[organ]
 
-    u1 = np.clip(halton_sequence(n, 2), 1e-9, 1 - 1e-9)
-    u2 = np.clip(halton_sequence(n, 3), 1e-9, 1 - 1e-9)
-    u3 = np.clip(halton_sequence(n, 5), 1e-9, 1 - 1e-9)
+    u = qmc.Halton(d=3, scramble=True, seed=seed).random(n)
+    u1, u2, u3 = np.clip(u, 1e-9, 1 - 1e-9).T
 
     A_slow_s   = p.A_slow   * np.exp(cv       * sp_norm.ppf(u1))
     lam_slow_s = p.lam_slow * np.exp(cv * 0.5 * sp_norm.ppf(u2))

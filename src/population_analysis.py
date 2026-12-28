@@ -26,9 +26,10 @@ Each patient is classified into exactly one of three categories:
 
 Performance
 -----------
-The simulation is parallelized with multiprocessing.Pool, partitioning the
-patient cohort across all available CPU cores. Wall-clock speedup scales
-near-linearly with core count for large n (n >= 2,000 per worker).
+The simulation is vectorized with NumPy and runs in a single process by
+default, which is fastest at typical cohort sizes. Pass n_workers > 1 to split
+the cohort across processes with multiprocessing.Pool. The chunk seeds depend
+on n_workers, so results are reproducible for a fixed seed and n_workers.
 """
 
 import numpy as np
@@ -139,13 +140,13 @@ def simulate_population(
     activity_GBq: float = STANDARD_ACTIVITY_GBQ,
     cv: float = INTER_PATIENT_CV,
     seed: int = 42,
-    n_workers: Optional[int] = None,
+    n_workers: Optional[int] = 1,
 ) -> Dict[str, np.ndarray]:
     """
     Simulate absorbed doses for n patients at a fixed administered activity.
 
-    The patient cohort is partitioned into n_workers chunks and simulated
-    in parallel using multiprocessing.Pool. Each worker receives an
+    The patient cohort is partitioned into n_workers chunks, simulated in
+    parallel with multiprocessing.Pool when n_workers > 1. Each chunk receives an
     independent RNG seed derived from the base seed, ensuring full
     reproducibility regardless of worker scheduling order.
 
@@ -155,21 +156,24 @@ def simulate_population(
     activity_GBq : administered activity in GBq (same for all patients)
     cv           : inter-patient coefficient of variation
     seed         : base random seed for reproducibility
-    n_workers    : number of parallel workers (default: all CPU cores)
+    n_workers    : number of parallel workers (default: 1, no process pool)
 
     Returns
     -------
     dict mapping organ name -> array of shape (n,) absorbed doses in Gy
     """
     if n_workers is None:
-        n_workers = mp.cpu_count()
+        n_workers = 1
     n_workers = min(n_workers, n)
 
     chunks = _make_chunks(n, n_workers, seed)
     args   = [(size, activity_GBq, cv, s) for size, s in chunks]
 
-    with mp.Pool(processes=n_workers) as pool:
-        results = pool.map(_simulate_standard_chunk, args)
+    if n_workers == 1:
+        results = [_simulate_standard_chunk(args[0])]
+    else:
+        with mp.Pool(processes=n_workers) as pool:
+            results = pool.map(_simulate_standard_chunk, args)
 
     doses = {organ: np.concatenate([r[organ] for r in results])
              for organ in ORGAN_PARAMS}
@@ -183,7 +187,7 @@ def simulate_individualized(
     activity_min: float = ACTIVITY_MIN_GBQ,
     activity_max: float = ACTIVITY_MAX_GBQ,
     seed: int = 42,
-    n_workers: Optional[int] = None,
+    n_workers: Optional[int] = 1,
 ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """
     Simulate individualized dosing: for each patient, solve for the
@@ -192,7 +196,7 @@ def simulate_individualized(
     From D = S * CA * A  =>  A = target / (S * CA)
 
     Activity is clipped to the clinical feasibility range [activity_min, activity_max].
-    Parallelized across n_workers processes.
+    Runs in-process unless n_workers > 1.
 
     Parameters
     ----------
@@ -200,22 +204,25 @@ def simulate_individualized(
     target_kidney_Gy : target kidney absorbed dose (Gy)
     activity_min/max : clinical activity bounds (GBq)
     seed             : base random seed
-    n_workers        : number of parallel workers (default: all CPU cores)
+    n_workers        : number of parallel workers (default: 1, no process pool)
 
     Returns
     -------
     (kidney_doses, tumor_doses, activities) each of shape (n,)
     """
     if n_workers is None:
-        n_workers = mp.cpu_count()
+        n_workers = 1
     n_workers = min(n_workers, n)
 
     chunks = _make_chunks(n, n_workers, seed)
     args   = [(size, target_kidney_Gy, cv, activity_min, activity_max, s)
               for size, s in chunks]
 
-    with mp.Pool(processes=n_workers) as pool:
-        results = pool.map(_simulate_individualized_chunk, args)
+    if n_workers == 1:
+        results = [_simulate_individualized_chunk(args[0])]
+    else:
+        with mp.Pool(processes=n_workers) as pool:
+            results = pool.map(_simulate_individualized_chunk, args)
 
     kidney_doses = np.concatenate([r[0] for r in results])
     tumor_doses  = np.concatenate([r[1] for r in results])
@@ -309,12 +316,12 @@ def compare_dosing_strategies(
     cv: float = INTER_PATIENT_CV,
     target_kidney_Gy: float = TARGET_KIDNEY_GY,
     seed: int = 42,
-    n_workers: Optional[int] = None,
+    n_workers: Optional[int] = 1,
 ) -> ComparisonResult:
     """
     Simulate n patients under both dosing strategies and compare outcomes.
 
-    Parallelized across all available CPU cores by default.
+    Runs in a single process by default.
 
     Parameters
     ----------
@@ -322,7 +329,7 @@ def compare_dosing_strategies(
     cv               : inter-patient coefficient of variation
     target_kidney_Gy : kidney dose target for individualized strategy
     seed             : random seed
-    n_workers        : number of parallel workers (default: all CPU cores)
+    n_workers        : number of parallel workers (default: 1, no process pool)
 
     Returns
     -------
@@ -351,9 +358,8 @@ def compare_dosing_strategies(
 def print_comparison(result: ComparisonResult) -> None:
     """Pretty-print the comparison summary."""
     s, i = result.standard, result.individualized
-    n_workers = mp.cpu_count()
     print(f"Population Safety Summary (n = {result.n_patients:,} patients, "
-          f"{n_workers} workers, {result.wall_time_s:.2f}s)")
+          f"{result.wall_time_s:.2f}s)")
     print("=" * 66)
     print(f"{'Metric':<30} {'Standard':>12} {'Individualized':>14}")
     print("-" * 66)
@@ -368,19 +374,4 @@ def print_comparison(result: ComparisonResult) -> None:
 
 
 if __name__ == "__main__":
-    print(f"CPU cores available: {mp.cpu_count()}")
-
-    print("\nRunning serial baseline (n_workers=1)...")
-    t_serial = time.perf_counter()
-    compare_dosing_strategies(n=8_000, seed=42, n_workers=1)
-    t_serial = time.perf_counter() - t_serial
-    print(f"  Serial time: {t_serial:.3f}s")
-
-    print(f"\nRunning parallel ({mp.cpu_count()} workers)...")
-    result = compare_dosing_strategies(n=8_000, seed=42)
-    print(f"  Parallel time: {result.wall_time_s:.3f}s")
-    speedup = t_serial / result.wall_time_s
-    print(f"  Speedup: {speedup:.2f}x")
-
-    print()
-    print_comparison(result)
+    print_comparison(compare_dosing_strategies(n=8_000, seed=42))

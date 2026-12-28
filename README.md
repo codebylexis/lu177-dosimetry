@@ -4,8 +4,9 @@ Monte Carlo simulation framework for Lu-177 DOTATATE dosimetry, implementing
 variance reduction techniques, Bayesian biokinetic parameter estimation via MCMC,
 population-level safety analysis, a REST API, and a full pytest test suite.
 
-**Short version:** standard fixed dosing puts 65.8% of patients above the kidney
-safety limit. MC-informed individualized dosing brings that down to 4%.
+**Short version:** standard fixed dosing puts 65.6% of simulated patients above the
+kidney safety limit. MC-informed individualized dosing brings that down to 4.2%.
+These are model results, not clinical findings; see [Limitations](#limitations).
 
 ---
 
@@ -37,22 +38,22 @@ lu177-dosimetry/
 │   ├── simulation.py          # biokinetic model + naive MC estimator
 │   ├── variance_reduction.py  # antithetic, control variates, IS, QMC
 │   ├── mcmc.py                # Metropolis-Hastings MCMC + posterior analysis
-│   ├── population_analysis.py # 8,000-patient safety simulation (parallelized)
+│   ├── population_analysis.py # 8,000-patient safety simulation
 │   └── visualization.py       # all plotting functions
 │
 ├── api/
-│   └── app.py                 # FastAPI REST service (4 endpoints)
+│   └── app.py                 # FastAPI REST service (6 endpoints)
 │
 ├── tests/
 │   ├── conftest.py
-│   ├── test_simulation.py          # 31 tests — physics model
-│   ├── test_variance_reduction.py  # 23 tests — VR estimators
+│   ├── test_simulation.py          # 41 tests — physics model
+│   ├── test_variance_reduction.py  # 34 tests — VR estimators
 │   ├── test_mcmc.py                # 29 tests — MCMC sampler
-│   ├── test_population_analysis.py # 27 tests — population sim
+│   ├── test_population_analysis.py # 28 tests — population sim
 │   └── test_api.py                 # 14 tests — REST endpoints
 │
 ├── benchmarks/
-│   └── benchmark_performance.py   # speedup, VRF, ESS/s, throughput
+│   └── benchmark_performance.py   # run time, VRF, ESS/s, throughput
 │
 ├── figures/                   # generated figures (PNG)
 │   ├── part1_baseline.png
@@ -75,7 +76,7 @@ lu177-dosimetry/
 # Install dependencies
 pip install -r requirements.txt
 
-# Run the test suite (142 tests)
+# Run the test suite (146 tests)
 pytest
 
 # Run each module standalone (prints key results)
@@ -112,14 +113,14 @@ docker run -p 8000:8000 mc-dosimetry
 
 ## REST API
 
-The FastAPI service exposes four endpoints:
+The FastAPI service exposes six endpoints:
 
 | Method | Endpoint | Description |
 |---|---|---|
 | GET | `/health` | Liveness probe |
 | GET | `/organs` | Reference doses and organ parameters |
 | POST | `/dose/estimate` | MIRD dose for a single patient |
-| POST | `/simulate/population` | Population outcome comparison (parallelized) |
+| POST | `/simulate/population` | Population outcome comparison |
 | POST | `/simulate/mcmc` | Bayesian MCMC for one patient |
 | POST | `/simulate/variance` | Benchmark variance reduction methods |
 
@@ -154,15 +155,15 @@ and `cumulated_activity = A_fast/lambda_fast + A_slow/lambda_slow`.
 |---|---|---|
 | Naive MC | 1.0x | Baseline |
 | Antithetic Variates | ~10x | Pair each draw z with -z |
-| Control Variates | ~1.7x | Fast-component CA as correlated control |
-| Importance Sampling | ~5x | Oversample high-dose tail |
-| Quasi-MC (Halton) | ~167x | Low-discrepancy sequences (bases 2, 3, 5) |
+| Control Variates | ~4.7x | Slow-component amplitude as correlated control |
+| Importance Sampling | ~5.5x | Oversample high-dose tail |
+| Quasi-MC (Halton) | ~54x | Scrambled low-discrepancy sequence |
 
 ### MCMC
 
 Metropolis-Hastings with symmetric Gaussian random-walk proposal, inferring
 slow-component parameters (A_slow, lambda_slow) from 4 simulated SPECT timepoints.
-Acceptance rate ~43%, burn-in 3,000 / 20,000 iterations.
+Acceptance rate ~47%, burn-in 3,000 / 20,000 iterations.
 
 ### Population Analysis
 
@@ -170,7 +171,9 @@ Acceptance rate ~43%, burn-in 3,000 / 20,000 iterations.
 Three outcome categories: optimal (kidney safe + tumor effective), kidney
 toxicity risk, and under-treatment.
 
-**Parallelized** with `multiprocessing.Pool`: the cohort is partitioned into n_workers chunks, each with an independent RNG seed, and simulated in parallel.
+The simulation is vectorized with NumPy and runs in a single process by default.
+Passing `n_workers > 1` splits the cohort into separately seeded chunks run with
+`multiprocessing.Pool`. Results are reproducible for a fixed seed and `n_workers`.
 
 ---
 
@@ -178,10 +181,28 @@ toxicity risk, and under-treatment.
 
 | Metric | Standard 7.4 GBq | Individualized MC |
 |---|---|---|
-| P(kidney toxicity) | 65.8% | 4.0% |
-| P(under-treatment) | 1.8% | 15.8% |
-| P(optimal outcome) | 32.5% | 80.2% |
-| Mean kidney dose | 27.6 Gy | 20.3 Gy |
+| P(kidney toxicity) | 65.6% | 4.2% |
+| P(under-treatment) | 0.6% | 13.9% |
+| P(optimal outcome) | 33.8% | 81.9% |
+| Mean kidney dose | 27.8 Gy | 20.3 Gy |
+
+From 8,000 simulated patients (seed 42).
+
+---
+
+## Limitations
+
+- **Doses per cycle are higher than published values.** The model's kidney dose for
+  one 7.4 GBq cycle (about 26 Gy at population-mean parameters) is well above what
+  clinical dosimetry studies report. The toxicity rates above follow from that, so
+  read them as a comparison between strategies within this model, not as patient risk.
+- **Some clearance rates need checking.** Lu-177 decays with a half-life of about
+  6.65 days, or 0.0043 per hour, and activity cannot leave an organ more slowly than
+  that. The slow-component rates for tumor, liver, spleen, and red marrow are below
+  this value, which overstates their doses. Sampled kidney rates can fall below it too.
+- **Personalized dosing assumes perfect knowledge.** The individualized strategy uses
+  each simulated patient's exact kidney parameters. Real estimates come from noisy
+  scans, so the real benefit would be smaller.
 
 ---
 
@@ -198,7 +219,7 @@ pytest tests/test_simulation.py -v
 pytest -m "not slow"
 ```
 
-142 tests across 5 modules covering physics functions, all 4 variance reduction
+146 tests across 5 modules covering physics functions, all 4 variance reduction
 estimators, MCMC sampler diagnostics, population simulation correctness, and all
 REST API endpoints.
 
@@ -206,8 +227,7 @@ REST API endpoints.
 
 ## Connections to ML
 
-The variance reduction techniques here are mathematically identical to
-methods used throughout modern ML:
+The techniques here are closely related to methods used throughout modern ML:
 
 - **Control variates** = REINFORCE baseline in policy gradient RL
 - **Importance sampling** = ELBO estimation in variational autoencoders

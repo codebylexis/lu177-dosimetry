@@ -14,7 +14,7 @@ from simulation import (
     KIDNEY_TOLERANCE_GY, INTER_PATIENT_CV,
     time_activity_curve, cumulated_activity, absorbed_dose,
     compute_reference_doses, sample_patient_doses, naive_mc_dose,
-    convergence_experiment,
+    convergence_experiment, expected_dose,
 )
 
 
@@ -251,5 +251,5 @@ class TestConvergenceExperiment:
         result = convergence_experiment(
             sample_sizes=np.array([100]), n_trials=5, seed=0
         )
-        ref = compute_reference_doses()["Kidneys"]
+        ref = expected_dose("Kidneys")
         assert pytest.approx(result["true_dose"], rel=1e-9) == ref

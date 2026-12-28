@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import numpy as np
 import pytest
-from simulation import compute_reference_doses, ORGAN_PARAMS, INTER_PATIENT_CV
+from simulation import compute_reference_doses, expected_dose, ORGAN_PARAMS, INTER_PATIENT_CV
 from variance_reduction import (
     antithetic_variates, control_variates,
     importance_sampling, quasi_monte_carlo,
@@ -168,9 +168,9 @@ class TestQuasiMonteCarlo:
         assert abs(est - KIDNEY_REF) / KIDNEY_REF < RTOL
 
     def test_deterministic(self):
-        """QMC uses Halton sequences, so results are deterministic."""
-        est1, _ = quasi_monte_carlo(500)
-        est2, _ = quasi_monte_carlo(500)
+        """Scrambled Halton is reproducible for a fixed seed."""
+        est1, _ = quasi_monte_carlo(500, seed=1)
+        est2, _ = quasi_monte_carlo(500, seed=1)
         assert est1 == est2
 
     def test_best_vrf(self):
@@ -178,6 +178,21 @@ class TestQuasiMonteCarlo:
         vrfs = benchmark_vrf(n=500, n_trials=100, seed=42)
         best = max(vrfs, key=vrfs.get)
         assert "Quasi" in best, f"Expected QMC to win, got {best}"
+
+
+# ---------------------------------------------------------------------------
+# Accuracy against the exact mean
+# ---------------------------------------------------------------------------
+
+class TestMatchesExpectedDose:
+    @pytest.mark.parametrize("method", [
+        antithetic_variates, control_variates,
+        importance_sampling, quasi_monte_carlo,
+    ])
+    def test_within_0_3_percent(self, method):
+        """Every estimator converges to the exact population-average dose."""
+        est, _ = method(200_000, seed=1)
+        assert est == pytest.approx(expected_dose("Kidneys"), rel=0.003)
 
 
 # ---------------------------------------------------------------------------

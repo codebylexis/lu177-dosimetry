@@ -20,8 +20,8 @@ Why this matters
 ----------------
 Standard dosimetry reports a single dose number with no uncertainty.
 The posterior predictive distribution shows that with 4 SPECT timepoints,
-the 95% credible interval for kidney dose can span > 20 Gy -- enough to
-span the difference between safe and toxic.
+the 95% credible interval for kidney dose can straddle the QUANTEC limit,
+so a single number would hide whether the patient is safe.
 """
 
 import numpy as np

@@ -101,6 +101,8 @@ async def test_dose_estimate_all_organs(client):
         resp = await client.post("/dose/estimate", json={"organ": organ})
         assert resp.status_code == 200
         assert resp.json()["absorbed_dose_Gy"] > 0
+        # The 23 Gy limit applies to kidneys only
+        assert (resp.json()["exceeds_limit"] is None) == (organ != "Kidneys")
 
 
 # ---------------------------------------------------------------------------

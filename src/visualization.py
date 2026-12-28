@@ -160,8 +160,7 @@ def plot_variance_reduction(
     names = list(vrf_values.keys())
     vals  = [vrf_values[n] for n in names]
     colors = [METHOD_COLORS.get(n, BLUE) for n in names]
-    disp  = [min(v, 30) for v in vals]
-    bars  = ax.bar(names, disp, color=colors, alpha=0.88,
+    bars  = ax.bar(names, vals, color=colors, alpha=0.88,
                    edgecolor='#0d1117', linewidth=0.8)
     ax.axhline(1.0, color=GRAY, ls='--', lw=1.5, label='Baseline (1x)')
     ax.set_ylabel('Variance Reduction Factor (x)')
@@ -169,9 +168,9 @@ def plot_variance_reduction(
     ax.set_xticks(range(len(names)))
     ax.set_xticklabels(names, rotation=18, ha='right', fontsize=8)
     ax.legend(); ax.grid(True, axis='y', alpha=0.5)
-    for bar, val, d in zip(bars, vals, disp):
-        lbl = f'{val:.1f}x' if val < 30 else f'{int(val)}x'
-        ax.text(bar.get_x() + bar.get_width() / 2, d + 0.2, lbl,
+    for bar, val in zip(bars, vals):
+        lbl = f'{val:.1f}x' if val < 30 else f'{val:.0f}x'
+        ax.text(bar.get_x() + bar.get_width() / 2, val + 0.2, lbl,
                 ha='center', va='bottom', fontsize=8.5, color='#e6edf3')
 
     plt.tight_layout()
@@ -429,7 +428,7 @@ def generate_all_figures(seed: int = 42) -> None:
             results[name]['stds'].append(np.std(trials))
     for name in results:
         results[name]['errors'] = np.array(results[name]['errors'])
-    vrfs = benchmark_vrf(n=500, seed=seed)
+    vrfs = benchmark_vrf(n=500, n_trials=4000, seed=seed)  # many trials: VRFs are noisy
     plot_variance_reduction(results, vrfs, n_vrf=500, sample_sizes=sample_sizes)
 
     print("Generating Figure 3: MCMC...")

@@ -81,8 +81,8 @@ class PopulationRequest(BaseModel):
     target_kidney_Gy: float = Field(default=TARGET_KIDNEY_GY, ge=5.0, le=23.0,
                                     description="Kidney dose target for individualized strategy (Gy)")
     seed: int = Field(default=42, description="Random seed for reproducibility")
-    n_workers: Optional[int] = Field(default=None, ge=1, le=32,
-                                     description="Parallel workers (default: all CPU cores)")
+    n_workers: Optional[int] = Field(default=1, ge=1, le=32,
+                                     description="Parallel workers (default: 1, no process pool)")
 
 
 class OutcomeStats(BaseModel):
@@ -160,7 +160,7 @@ class DoseResponse(BaseModel):
     organ:        str
     absorbed_dose_Gy: float
     kidney_limit_Gy:  float
-    exceeds_limit:    bool
+    exceeds_limit:    Optional[bool]   # None for organs other than kidneys
     parameters_used: Dict[str, float]
 
 
@@ -206,17 +206,16 @@ def simulate_population(req: PopulationRequest):
     Run a population-level comparison of standard vs. individualized dosing.
 
     Simulates req.n_patients patients under both strategies and returns
-    outcome statistics. Parallelized across available CPU cores.
+    outcome statistics.
 
-    The key result: standard fixed dosing places ~65% of patients above
+    The key result: standard fixed dosing places ~66% of simulated patients above
     the QUANTEC kidney safety limit; individualized MC dosing reduces that
     to ~4%.
 
     Note: this is a synchronous handler (def, not async def), which is
     correct for CPU-bound work in FastAPI — uvicorn runs it in a thread
-    pool so it does not block other requests. The multiprocessing.Pool
-    inside compare_dosing_strategies spawns worker processes, keeping
-    the GIL out of the picture entirely.
+    pool so it does not block other requests. Set n_workers > 1 to split
+    the cohort across a multiprocessing.Pool.
     """
     result = compare_dosing_strategies(
         n                = req.n_patients,
@@ -229,7 +228,7 @@ def simulate_population(req: PopulationRequest):
 
     return PopulationResponse(
         n_patients         = result.n_patients,
-        wall_time_s        = round(result.wall_time_s, 3),
+        wall_time_s        = round(result.wall_time_s, 6),
         standard           = OutcomeStats(
             mean_kidney_dose_Gy = round(s.mean_kidney_dose, 2),
             mean_tumor_dose_Gy  = round(s.mean_tumor_dose, 2),
@@ -323,7 +322,8 @@ def estimate_dose(req: DoseRequest):
     If individual parameters (A_fast, lam_fast, etc.) are not provided,
     population-mean values from Sandstrom et al. (2013) are used.
 
-    Returns absorbed dose in Gray and whether it exceeds the QUANTEC limit.
+    Returns absorbed dose in Gray and, for kidneys only, whether it exceeds
+    the QUANTEC kidney limit (null for other organs).
     """
     p = ORGAN_PARAMS[req.organ]
 
@@ -345,7 +345,9 @@ def estimate_dose(req: DoseRequest):
         organ             = req.organ,
         absorbed_dose_Gy  = round(dose, 4),
         kidney_limit_Gy   = KIDNEY_TOLERANCE_GY,
-        exceeds_limit     = bool(dose > KIDNEY_TOLERANCE_GY),
+        exceeds_limit     = (
+            bool(dose > KIDNEY_TOLERANCE_GY) if req.organ == "Kidneys" else None
+        ),
         parameters_used   = {
             "A_fast":      A_fast,
             "lam_fast":    lam_fast,

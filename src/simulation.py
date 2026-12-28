@@ -130,7 +130,8 @@ def compute_reference_doses(
 ) -> Dict[str, float]:
     """
     Compute absorbed dose for each organ at population-mean parameters.
-    These are the ground-truth values used to measure MC estimator error.
+    Because log-normal variability raises the mean, these sit slightly below
+    the population-average dose; see expected_dose() for that value.
 
     Returns
     -------
@@ -143,6 +144,28 @@ def compute_reference_doses(
         )
         for organ, p in ORGAN_PARAMS.items()
     }
+
+
+def expected_dose(
+    organ: str = "Kidneys",
+    activity_GBq: float = STANDARD_ACTIVITY_GBQ,
+    cv: float = INTER_PATIENT_CV,
+) -> float:
+    """
+    Exact population-average absorbed dose under log-normal variability.
+
+    This is the value every Monte Carlo estimator converges to, so it is the
+    ground truth for measuring estimator error. It uses the log-normal mean
+    E[exp(sigma * Z)] = exp(sigma^2 / 2) for each sampled parameter.
+
+    Returns
+    -------
+    Mean absorbed dose in Gy
+    """
+    p = ORGAN_PARAMS[organ]
+    fast = p.A_fast / p.lam_fast * np.exp((0.8 * cv)**2 / 2)
+    slow = p.A_slow / p.lam_slow * np.exp((cv**2 + (0.5 * cv)**2) / 2)
+    return float(p.S_value * (fast + slow) * activity_GBq * 1000)
 
 
 # ---------------------------------------------------------------------------
@@ -230,7 +253,7 @@ def convergence_experiment(
         sample_sizes = np.logspace(1, 4.5, 35).astype(int)
 
     rng = np.random.default_rng(seed)
-    true_dose = compute_reference_doses()[organ]
+    true_dose = expected_dose(organ)
     errors, stds = [], []
 
     for n in sample_sizes:
@@ -261,4 +284,4 @@ if __name__ == "__main__":
 
     print("\nNaive MC estimate (n=5000, kidneys):")
     est, se = naive_mc_dose(5000, seed=42)
-    print(f"  {est:.4f} +/- {se:.4f} Gy  (true: {doses['Kidneys']:.4f} Gy)")
+    print(f"  {est:.4f} +/- {se:.4f} Gy  (true mean: {expected_dose('Kidneys'):.4f} Gy)")
