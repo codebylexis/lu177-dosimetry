@@ -39,7 +39,8 @@ administered activity produces kidney doses ranging from under 10 Gy to over
 lu177-dosimetry/
 │
 ├── README.md
-├── requirements.txt
+├── requirements.txt       # runtime dependencies (what the image installs)
+├── requirements-dev.txt   # pytest + Jupyter
 ├── Dockerfile
 ├── pytest.ini
 │
@@ -59,7 +60,7 @@ lu177-dosimetry/
 │   ├── test_variance_reduction.py  # 29 tests — VR estimators
 │   ├── test_mcmc.py                # 30 tests — MCMC sampler
 │   ├── test_population_analysis.py # 29 tests — population sim
-│   └── test_api.py                 # 14 tests — REST endpoints
+│   └── test_api.py                 # 18 tests — REST endpoints
 │
 ├── benchmarks/
 │   └── benchmark_performance.py   # run time, VRF, ESS/s, throughput
@@ -82,10 +83,10 @@ lu177-dosimetry/
 ## Quickstart
 
 ```bash
-# Install dependencies
-pip install -r requirements.txt
+# Install dependencies (requirements-dev.txt adds pytest and Jupyter)
+pip install -r requirements.txt -r requirements-dev.txt
 
-# Run the test suite (159 tests)
+# Run the test suite (163 tests)
 pytest
 
 # Run each module standalone (prints key results)
@@ -94,6 +95,7 @@ python simulation.py
 python variance_reduction.py
 python mcmc.py
 python population_analysis.py
+cd ..
 
 # Start the REST API (http://localhost:8000/docs for Swagger UI)
 uvicorn api.app:app --reload --port 8000
@@ -117,6 +119,9 @@ docker run -p 8000:8000 mc-dosimetry
 
 # Swagger UI available at http://localhost:8000/docs
 ```
+
+The image installs `requirements.txt` only, so it carries the API and the
+simulation code without pytest or Jupyter.
 
 ---
 
@@ -161,7 +166,7 @@ reported for the full 29.6 GBq course unless stated otherwise.
 
 ### Calibration
 
-Every parameter is tied to a published source:
+Every parameter that sets a dose level is tied to a published source:
 
 | Quantity | Value | Source |
 |---|---|---|
@@ -173,6 +178,14 @@ Every parameter is tied to a published source:
 | Kidney tolerance | 23 Gy, cumulative over the course | Garske-Román et al. (2018) |
 | Tumor control dose | 95 Gy, cumulative | Hebert et al. (2024) |
 | Dosimetry uncertainty | 10% (1 sigma) on the imaging-based estimate | Hänscheid et al. (2018) |
+
+Three choices in the model are *not* taken from a source, and are assumptions:
+the 4-hour fast-phase half-life (1.5 h for red marrow), the split of uptake
+between the fast and slow components, and the factors that scale inter-patient
+spread across parameters (0.5 on the clearance rates, 0.8 on the fast
+amplitude). None of them changes the mean dose, which the amplitudes are fitted
+to, but the last one does affect the width of the dose distribution and so the
+exceedance rates. See Limitations.
 
 **Mean or median?** The uptake amplitudes are set to match these published
 figures, so the agreement below is a calibration check, not independent
@@ -265,11 +278,27 @@ one number. Second, individualized dosing increases under-treatment from 17% to
 patients have tumors that then miss the control threshold. That trade-off is
 real, not an artifact.
 
+### An outside check
+
+The 26% figure can be compared against a study the model was never fitted to.
+Garske-Román et al. (2018) treated 200 patients with 7.4 GBq cycles and kept
+going until the measured kidney dose reached 23 Gy. In their Table 6, 35 of the
+181 patients with cycle data, or 19%, had reached 23 Gy by the end of their
+fourth cycle. The model puts 26% of patients over the same limit after the same
+four cycles.
+
+Nothing in the calibration used that number: the amplitudes were fitted to
+NETTER-1 mean doses, and the 23 Gy limit is a threshold, not a fitted
+parameter. The remaining gap also has a known direction. Patients in that series
+who stopped early for progression or marrow toxicity never accumulated the dose
+they would otherwise have reached, so 19% is a floor rather than a matched
+estimate.
+
 ---
 
 ## Limitations
 
-- **One average patient, not a cohort of real ones.** Biokinetics are drawn from
+- **Simulated patients, not real ones.** Biokinetics are drawn from
   log-normal distributions calibrated to published summary statistics, not from
   individual patient data. Tumor and kidney parameters are drawn independently,
   though in real patients a high tumor burden affects renal clearance.
@@ -289,6 +318,12 @@ real, not an artifact.
   actual injury.
 - **Fixed 10% dosimetry uncertainty.** Real estimation error varies with imaging
   protocol and patient, and is correlated across a patient's cycles.
+- **Three parameters are assumptions, not published values.** The 4-hour
+  fast-phase half-life, the fast/slow uptake split, and the 0.5 and 0.8 factors
+  on inter-patient spread were chosen, not sourced. The first two are absorbed
+  by the amplitude fit and barely move the dose. The spread factors do matter:
+  they set how wide the dose distribution is, and the exceedance rates are a
+  property of that width.
 
 ---
 
@@ -302,7 +337,7 @@ pytest --cov=src --cov-report=term-missing
 pytest tests/test_simulation.py -v
 ```
 
-159 tests across 5 modules covering physics functions, all 4 variance reduction
+163 tests across 5 modules covering physics functions, all 4 variance reduction
 estimators, MCMC sampler diagnostics, population simulation correctness, and all
 REST API endpoints.
 
@@ -313,9 +348,10 @@ REST API endpoints.
 The techniques here are closely related to methods used throughout modern ML:
 
 - **Control variates** = REINFORCE baseline in policy gradient RL
-- **Importance sampling** = ELBO estimation in variational autoencoders
+- **Importance sampling** = importance-weighted autoencoders (IWAE), which
+  reweight posterior samples by a likelihood ratio; a plain VAE does not
 - **Metropolis-Hastings** = ancestor of HMC (used in Stan, NumPyro)
-- **Quasi-MC** = used in neural architecture search, GP approximations
+- **Quasi-MC** = used in hyperparameter search, GP approximations
 
 ---
 
@@ -331,6 +367,7 @@ The techniques here are closely related to methods used throughout modern ML:
 - Sandstrom et al. (2013). Individualized dosimetry of kidney and bone marrow. *J Nucl Med*, 54(1), 33-41.
 - Ljungberg et al. (2016). MIRD Pamphlet No. 26. *J Nucl Med*, 57(1), 151-162.
 - Dawson et al. (2010). Radiation-associated kidney injury. *Int J Radiat Oncol Biol Phys*, 76(3 Suppl), S108-S115.
+- Burda, Grosse & Salakhutdinov (2015). Importance weighted autoencoders. arXiv:1509.00519.
 - Niederreiter (1992). *Random Number Generation and Quasi-Monte Carlo Methods*. SIAM.
 - Robert & Casella (2004). *Monte Carlo Statistical Methods* (2nd ed.). Springer.
 

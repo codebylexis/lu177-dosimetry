@@ -36,9 +36,10 @@ def antithetic_variates(
     Antithetic variates estimator.
 
     For each log-normal draw z, also evaluate at -z. Because the dose
-    function is monotone increasing in each biokinetic parameter, and
-    exp(sigma*z) and exp(-sigma*z) are negatively correlated, their
-    average has lower variance:
+    function is monotone in each biokinetic parameter — increasing in the
+    uptake amplitudes, decreasing in the clearance rates — and exp(sigma*z)
+    and exp(-sigma*z) are negatively correlated, their average has lower
+    variance:
 
         Var(antithetic) = Var(naive) * (1 + rho) / 2,  rho < 0
 
@@ -133,8 +134,9 @@ def importance_sampling(
     derivative (likelihood ratio) corrects for the distributional shift,
     preserving unbiasedness.
 
-    Particularly effective for estimating tail risk (P(dose > threshold))
-    and for out-of-the-money scenarios where rare events dominate.
+    Particularly effective for estimating tail risk (P(dose > threshold)),
+    where the quantity of interest is driven by rare draws that plain
+    sampling almost never produces.
     """
     rng   = np.random.default_rng(seed)
     p     = ORGAN_PARAMS[organ]
@@ -184,6 +186,15 @@ def quasi_monte_carlo(
 
     Particularly effective in low dimensions (d <= 10) for smooth
     integrands. Advantage diminishes in high dimensions.
+
+    Caveat on the returned standard error: it is computed with the
+    independent-sampling formula std/sqrt(n), which does not apply to a
+    quasi-random point set. Halton points are deliberately correlated, so
+    that formula badly overstates the real spread — at n = 1,000 it reports
+    about 0.27 Gy while the spread across scrambling seeds is about 0.03 Gy.
+    Use benchmark_vrf(), which measures the spread across repeated trials
+    directly, for an honest error estimate; the variance reduction factors
+    it reports are unaffected by this.
     """
     p = ORGAN_PARAMS[organ]
 

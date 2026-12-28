@@ -43,7 +43,8 @@ SCAN_TIMES  = np.array([4.0, 24.0, 96.0, 168.0])  # hours post-injection
 SPECT_CV    = 0.08   # 8% measurement coefficient of variation
 
 # The demo patient. Slow-component retention about 38% above the population
-# mean puts the course kidney dose just over the 23 Gy limit, which is the
+# median (roughly 27% above the mean, which convexity pushes higher) puts the
+# course kidney dose just over the 23 Gy limit, which is the
 # case where the answer actually matters: a single point estimate cannot say
 # whether this patient is over it, but a posterior can give the probability.
 BORDERLINE_A_SLOW   = 0.0504

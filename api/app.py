@@ -80,7 +80,7 @@ class PopulationRequest(BaseModel):
                       description="Inter-patient coefficient of variation")
     target_kidney_Gy: float = Field(default=TARGET_KIDNEY_GY, ge=5.0, le=23.0,
                                     description="Kidney dose target for individualized strategy (Gy)")
-    seed: int = Field(default=42, description="Random seed for reproducibility")
+    seed: int = Field(default=42, ge=0, description="Random seed for reproducibility")
     n_workers: Optional[int] = Field(default=1, ge=1, le=32,
                                      description="Parallel workers (default: 1, no process pool)")
 
@@ -106,8 +106,8 @@ class MCMCRequest(BaseModel):
                              description="Total MCMC iterations")
     n_burnin:  int   = Field(default=2_000, ge=100,
                              description="Burn-in samples to discard")
-    seed:      int   = Field(default=17, description="Random seed")
-    spect_seed: int  = Field(default=17, description="Seed for SPECT data generation")
+    seed:      int   = Field(default=17, ge=0, description="Random seed")
+    spect_seed: int  = Field(default=17, ge=0, description="Seed for SPECT data generation")
 
 
 class MCMCResponse(BaseModel):
@@ -131,7 +131,7 @@ class VRFRequest(BaseModel):
                              description="Sample size per trial")
     n_trials: int    = Field(default=100, ge=20, le=500,
                              description="Number of repeated trials for variance estimation")
-    seed:     int    = Field(default=42)
+    seed:     int    = Field(default=42, ge=0)
 
 
 class VRFResponse(BaseModel):

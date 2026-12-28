@@ -28,3 +28,7 @@ htmlcov/
 # IDEs
 .vscode/
 .idea/
+
+# Generated artifacts
+benchmarks/results.json
+figures/tac_example.png

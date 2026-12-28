@@ -181,3 +181,26 @@ async def test_variance_naive_mc_near_one(client):
     })
     naive_vrf = resp.json()["vrfs"]["Naive MC"]
     assert 0.5 < naive_vrf < 2.0
+
+
+# ---------------------------------------------------------------------------
+# Seed validation
+#
+# numpy's default_rng rejects a negative seed, which surfaced as a 500 from
+# every endpoint that takes one. Every seed field is now constrained to ge=0,
+# so a bad seed is a 422 before any simulation starts.
+# ---------------------------------------------------------------------------
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "path, payload",
+    [
+        ("/simulate/population", {"n_patients": 200, "seed": -1}),
+        ("/simulate/mcmc",       {"n_samples": 1_000, "n_burnin": 100, "seed": -1}),
+        ("/simulate/mcmc",       {"n_samples": 1_000, "n_burnin": 100, "spect_seed": -1}),
+        ("/simulate/variance",   {"n": 100, "n_trials": 20, "seed": -1}),
+    ],
+)
+async def test_negative_seed_rejected(client, path, payload):
+    resp = await client.post(path, json=payload)
+    assert resp.status_code == 422

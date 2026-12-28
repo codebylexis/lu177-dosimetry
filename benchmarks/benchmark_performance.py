@@ -12,7 +12,7 @@ Measures
 
 Usage
 -----
-    cd monte-carlo-dosimetry
+    cd lu177-dosimetry
     python benchmarks/benchmark_performance.py
 
 Results are printed as formatted tables and optionally saved to
