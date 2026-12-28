@@ -282,17 +282,17 @@ real, not an artifact.
 
 The 26% figure can be compared against a study the model was never fitted to.
 Garske-Román et al. (2018) treated 200 patients with 7.4 GBq cycles and kept
-going until the measured kidney dose reached 23 Gy. In their Table 6, 35 of the
-181 patients with cycle data, or 19%, had reached 23 Gy by the end of their
-fourth cycle. The model puts 26% of patients over the same limit after the same
-four cycles.
+going until the measured kidney dose reached 23 Gy. Their Table 6 covers the
+181 patients in the largest tumour groups; 35 of them, or 19%, had reached
+23 Gy by the end of a fourth cycle. The model puts 26% of patients over the
+same limit after the same four cycles.
 
 Nothing in the calibration used that number: the amplitudes were fitted to
 NETTER-1 mean doses, and the 23 Gy limit is a threshold, not a fitted
 parameter. The remaining gap also has a known direction. Patients in that series
 who stopped early for progression or marrow toxicity never accumulated the dose
-they would otherwise have reached, so 19% is a floor rather than a matched
-estimate.
+they would otherwise have reached, so 19% is likely a floor rather than a
+matched estimate.
 
 ---
 
