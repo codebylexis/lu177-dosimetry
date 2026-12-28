@@ -116,13 +116,6 @@ class TestCumulatedActivity:
 # ---------------------------------------------------------------------------
 
 class TestAbsorbedDose:
-    def test_kidney_reference_dose(self):
-        """Kidney dose over a standard course matches the NETTER-1 label."""
-        p = ORGAN_PARAMS["Kidneys"]
-        dose = absorbed_dose(p.A_fast, p.lam_fast, p.A_slow, p.lam_slow,
-                             p.S_value, STANDARD_COURSE_GBQ)
-        assert dose == pytest.approx(19.4, rel=0.02)
-
     def test_mean_patient_is_below_tolerance(self):
         """The average patient is under the limit; the spread is the problem."""
         p = ORGAN_PARAMS["Kidneys"]
@@ -173,13 +166,31 @@ class TestComputeReferenceDoses:
         ("Kidneys", 19.4), ("Liver", 8.9), ("Spleen", 25.1), ("Red Marrow", 1.0),
     ])
     def test_matches_netter1_label_dosimetry(self, organ, label_Gy):
-        """Course doses reproduce FDA label Table 3 (NETTER-1) within 5%."""
-        assert compute_reference_doses()[organ] == pytest.approx(label_Gy, rel=0.05)
+        """
+        The simulated population mean reproduces the NETTER-1 figures.
 
-    def test_tumor_matches_published_lesion_dose(self):
-        """Median lesion dose ~32 Gy per 7.4 GBq cycle (Santoro et al. 2024)."""
-        per_cycle = compute_reference_doses(STANDARD_ACTIVITY_GBQ)["Tumor"]
-        assert per_cycle == pytest.approx(32.0, rel=0.05)
+        The published values are means over patients, so expected_dose() is
+        the right comparison. The dose at mean parameters is ~10% lower and
+        matching it there would overstate population dose.
+        """
+        assert expected_dose(organ) == pytest.approx(label_Gy, rel=0.02)
+
+    def test_mean_dose_exceeds_dose_at_mean_parameters(self):
+        """Dose is convex in the sampled parameters, so the mean sits higher."""
+        assert expected_dose("Kidneys") > compute_reference_doses()["Kidneys"]
+
+    def test_tumor_matches_published_median_lesion_dose(self):
+        """
+        Median lesion dose ~32 Gy per 7.4 GBq cycle (Hebert et al. 2024).
+
+        That figure is a median, which is preserved under the monotone map
+        from parameters to dose, so it is checked against the simulated
+        median rather than against expected_dose().
+        """
+        doses = sample_patient_doses(
+            200_000, "Tumor", STANDARD_ACTIVITY_GBQ, seed=0
+        )
+        assert float(np.median(doses)) == pytest.approx(32.0, rel=0.05)
 
     def test_scales_with_activity(self):
         d1 = compute_reference_doses(7.4)

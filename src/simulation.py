@@ -18,10 +18,22 @@ kidney tolerance limit applies to that cumulative dose, not to one cycle.
 
 Calibration
 -----------
-Parameters are calibrated so that the dose at population-mean values
-reproduces the NETTER-1 dosimetry reported in the FDA label (Table 3):
+Amplitudes are set so the simulated population *mean* dose reproduces the
+NETTER-1 dosimetry reported in the FDA label and in Bodei et al. (2025):
 kidneys 19.4, spleen 25.1, liver 8.9 and red marrow 1.0 Gy per 29.6 GBq
-course. Sources are cited per constant below.
+course. The distinction matters: the published figures are averages over
+patients, and because dose is a convex function of the sampled parameters,
+the average dose exceeds the dose of a patient with average parameters by
+about 10%. Matching the latter would overstate population dose by that much.
+Use expected_dose() for the population mean and compute_reference_doses()
+for the dose at mean parameters; they are not the same number.
+
+The tumor is calibrated differently, to a published *median* lesion dose
+(Hebert et al. 2024), so compute_reference_doses() is the right comparison
+there: a median is preserved under the monotone transform from parameters
+to dose, while a mean is not.
+
+Sources are cited per constant below.
 """
 
 import numpy as np
@@ -54,19 +66,21 @@ LU177_DECAY_RATE  = np.log(2) / LU177_HALFLIFE_H   # 0.00434 /h
 # Hanscheid et al. (2018) J Nucl Med 59(1):75-81: kidneys 51 h, liver 67 h,
 # spleen 68 h, tumor 77 h. Red marrow follows the late blood phase (~26 h,
 # Sandstrom et al. 2013). The fast component is early vascular washout.
-# Amplitudes are then set so the dose at these parameters reproduces the
-# NETTER-1 label dosimetry (kidneys, liver, spleen, red marrow) and the
-# median lesion dose of 32 Gy per cycle (Santoro et al. 2024, J Nucl Med).
+# Amplitudes are then set so the simulated population mean reproduces the
+# NETTER-1 dosimetry for kidneys, liver, spleen and red marrow (FDA label
+# Table 3; Bodei et al. 2025, J Nucl Med 66:449-456), and so the simulated
+# median lesion dose is the published 32 Gy per cycle (Hebert et al. 2024,
+# J Nucl Med 65:923-930).
 # S-values are IDAC-Dose 2.1 adult-male self-dose values as tabulated by the
 # EANM (Sjogreen Gleisner et al. 2022, Eur J Nucl Med Mol Imaging 49:1778),
 # converted from mGy/(MBq*h); the tumor uses local energy deposition over a
 # 20 g lesion (0.0853 mJ/(MBq*h) per gram of tissue).
 ORGAN_PARAMS: Dict[str, OrganParams] = {
     "Tumor":      OrganParams(0.0105, 0.1733, 0.0086, 0.00900,   20.0, 4.27e-3),
-    "Kidneys":    OrganParams(0.0444, 0.1733, 0.0401, 0.01359,  422.0, 2.04e-4),
-    "Liver":      OrganParams(0.0551, 0.1733, 0.0790, 0.01035, 2360.0, 3.76e-5),
-    "Spleen":     OrganParams(0.0194, 0.1733, 0.0217, 0.01019,  228.4, 3.77e-4),
-    "Red Marrow": OrganParams(0.0324, 0.4621, 0.0249, 0.02666, 1394.0, 3.49e-5),
+    "Kidneys":    OrganParams(0.0404, 0.1733, 0.0365, 0.01359,  422.0, 2.04e-4),
+    "Liver":      OrganParams(0.0502, 0.1733, 0.0720, 0.01035, 2360.0, 3.76e-5),
+    "Spleen":     OrganParams(0.0177, 0.1733, 0.0198, 0.01019,  228.4, 3.77e-4),
+    "Red Marrow": OrganParams(0.0284, 0.4621, 0.0218, 0.02666, 1394.0, 3.49e-5),
 }
 
 # Clinical constants
@@ -81,7 +95,7 @@ STANDARD_COURSE_GBQ   = STANDARD_ACTIVITY_GBQ * N_CYCLES_STANDARD   # 29.6 GBq
 KIDNEY_TOLERANCE_GY   = 23.0
 
 # Cumulative lesion dose above which every lesion was controlled (no volume
-# increase > 20%) in Santoro et al. (2024), J Nucl Med 65:1000-1006.
+# increase > 20%) in Hebert et al. (2024), J Nucl Med 65(6):923-930.
 TUMOR_MIN_GY          = 95.0
 
 # Inter-patient spread of the slow-component amplitude. Calibrated so the
@@ -171,8 +185,9 @@ def compute_reference_doses(
 ) -> Dict[str, float]:
     """
     Compute absorbed dose for each organ at population-mean parameters.
-    Because log-normal variability raises the mean, these sit slightly below
-    the population-average dose; see expected_dose() for that value.
+    Because log-normal variability raises the mean, these sit about 10% below
+    the population-average dose; see expected_dose() for that value. They are
+    the right comparison for a published median, not a published mean.
 
     Returns
     -------
@@ -196,8 +211,9 @@ def expected_dose(
     Exact population-average absorbed dose under log-normal variability.
 
     This is the value every Monte Carlo estimator converges to, so it is the
-    ground truth for measuring estimator error. It uses the log-normal mean
-    E[exp(sigma * Z)] = exp(sigma^2 / 2) for each sampled parameter.
+    ground truth for measuring estimator error, and it is what a published
+    mean absorbed dose should be compared against. It uses the log-normal
+    mean E[exp(sigma * Z)] = exp(sigma^2 / 2) for each sampled parameter.
 
     Returns
     -------
@@ -316,13 +332,17 @@ def convergence_experiment(
 
 
 if __name__ == "__main__":
-    doses = compute_reference_doses()
-    print(f"Reference absorbed doses for a {STANDARD_COURSE_GBQ:.1f} GBq course "
+    # Published NETTER-1 means, for comparison with the simulated mean.
+    label = {"Kidneys": 19.4, "Spleen": 25.1, "Liver": 8.9, "Red Marrow": 1.0}
+    print(f"Absorbed doses for a {STANDARD_COURSE_GBQ:.1f} GBq course "
           f"({N_CYCLES_STANDARD} x {STANDARD_ACTIVITY_GBQ} GBq):")
-    print("-" * 40)
-    for organ, dose in doses.items():
-        flag = " <-- exceeds QUANTEC limit" if organ == "Kidneys" and dose > KIDNEY_TOLERANCE_GY else ""
-        print(f"  {organ:<15}: {dose:6.2f} Gy{flag}")
+    print(f"  {'organ':<13}{'at mean params':>16}{'population mean':>18}{'published':>12}")
+    print("-" * 61)
+    for organ, at_mean in compute_reference_doses().items():
+        ref = f"{label[organ]:10.1f}" if organ in label else "         -"
+        print(f"  {organ:<13}{at_mean:12.2f} Gy{expected_dose(organ):14.2f} Gy{ref}")
+    print(f"\n  Kidney tolerance over the course: {KIDNEY_TOLERANCE_GY} Gy "
+          f"(the mean patient is under it; the spread is the problem)")
 
     print("\nNaive MC estimate (n=5000, kidneys):")
     est, se = naive_mc_dose(5000, seed=42)

@@ -42,11 +42,11 @@ from simulation import (
 SCAN_TIMES  = np.array([4.0, 24.0, 96.0, 168.0])  # hours post-injection
 SPECT_CV    = 0.08   # 8% measurement coefficient of variation
 
-# The demo patient. Retention 25% above the population mean puts the course
-# kidney dose within a Gy of the 23 Gy limit, which is the case where the
-# answer actually matters: a single point estimate cannot say whether this
-# patient is over it, but a posterior can give the probability.
-BORDERLINE_A_SLOW   = 0.0501
+# The demo patient. Slow-component retention about 38% above the population
+# mean puts the course kidney dose just over the 23 Gy limit, which is the
+# case where the answer actually matters: a single point estimate cannot say
+# whether this patient is over it, but a posterior can give the probability.
+BORDERLINE_A_SLOW   = 0.0504
 BORDERLINE_LAM_SLOW = 0.01359
 
 
@@ -88,12 +88,12 @@ def log_prior(A_slow: float, lam_slow: float) -> float:
     """
     Weakly informative priors anchored to population data.
 
-    A_slow    ~ N(0.040, 0.020^2)    -- population mean, weakly informative
+    A_slow    ~ N(0.037, 0.020^2)    -- population mean, weakly informative
     lam_slow  ~ HalfNormal(0.020)    -- enforces positivity
     """
     if A_slow <= 0 or lam_slow <= 0:
         return -np.inf
-    lp  = stats.norm.logpdf(A_slow, 0.040, 0.020)
+    lp  = stats.norm.logpdf(A_slow, 0.037, 0.020)
     lp += stats.halfnorm.logpdf(lam_slow, scale=0.020)
     return lp
 

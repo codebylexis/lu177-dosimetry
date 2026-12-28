@@ -91,16 +91,15 @@ def _simulate_individualized_chunk(args: Tuple) -> Tuple[np.ndarray, np.ndarray,
     """
     Simulate one chunk under individualized dosing.
 
-    Parameters
-    ----------
     The prescribed activity is based on the kidney dose rate as *estimated*
     from imaging, which carries dosimetry_cv relative error; the dose actually
     delivered follows the patient's true biology.
 
     Parameters
     ----------
-    args : (n_chunk, target_kidney_Gy, cv, activity_min, activity_max,
-            dosimetry_cv, seed)
+    args : tuple
+        (n_chunk, target_kidney_Gy, cv, activity_min, activity_max,
+         dosimetry_cv, seed)
     """
     (n_chunk, target_kidney_Gy, cv, activity_min, activity_max,
      dosimetry_cv, seed) = args
