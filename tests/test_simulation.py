@@ -10,8 +10,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import numpy as np
 import pytest
 from simulation import (
-    OrganParams, ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ,
-    KIDNEY_TOLERANCE_GY, INTER_PATIENT_CV,
+    ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ,
+    KIDNEY_TOLERANCE_GY,
     time_activity_curve, cumulated_activity, absorbed_dose,
     compute_reference_doses, sample_patient_doses, naive_mc_dose,
     convergence_experiment, expected_dose,

@@ -25,12 +25,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import time
 import json
 import multiprocessing as mp
-import numpy as np
-from typing import Dict, List
+from typing import Dict
 
-from simulation import naive_mc_dose, compute_reference_doses
+from simulation import naive_mc_dose
 from population_analysis import compare_dosing_strategies
-from variance_reduction import benchmark_vrf, ALL_METHODS
+from variance_reduction import benchmark_vrf
 from mcmc import simulate_spect_measurements, metropolis_hastings, effective_sample_size
 
 

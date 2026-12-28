@@ -10,13 +10,13 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 import numpy as np
 import pytest
 from simulation import (
-    STANDARD_ACTIVITY_GBQ, KIDNEY_TOLERANCE_GY, TUMOR_MIN_GY, INTER_PATIENT_CV
+    STANDARD_ACTIVITY_GBQ, KIDNEY_TOLERANCE_GY, TUMOR_MIN_GY
 )
 from population_analysis import (
     simulate_population, simulate_individualized, classify_outcomes,
-    compare_dosing_strategies, PopulationOutcomes, ComparisonResult,
+    compare_dosing_strategies, ComparisonResult,
     ACTIVITY_MIN_GBQ, ACTIVITY_MAX_GBQ, TARGET_KIDNEY_GY,
-    _make_chunks, _simulate_standard_chunk, _simulate_individualized_chunk,
+    _make_chunks,
 )
 
 
@@ -178,11 +178,12 @@ class TestClassifyOutcomes:
 # compare_dosing_strategies
 # ---------------------------------------------------------------------------
 
-class TestCompareDosingStrategies:
-    @pytest.fixture(scope="class")
-    def comparison(self):
-        return compare_dosing_strategies(n=2_000, seed=42, n_workers=2)
+@pytest.fixture(scope="module")
+def comparison():
+    return compare_dosing_strategies(n=2_000, seed=42, n_workers=2)
 
+
+class TestCompareDosingStrategies:
     def test_returns_comparison_result(self, comparison):
         assert isinstance(comparison, ComparisonResult)
 

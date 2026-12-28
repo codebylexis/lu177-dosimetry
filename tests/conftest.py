@@ -10,12 +10,9 @@ import os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import pytest
-
 
 def pytest_configure(config):
     """Register custom marks to avoid PytestUnknownMarkWarning."""
-    config.addinivalue_line("markers", "slow: mark test as slow (skipped by default with -m 'not slow')")
     config.addinivalue_line("markers", "anyio: mark async tests")
 
 

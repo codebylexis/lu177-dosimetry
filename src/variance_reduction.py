@@ -166,25 +166,6 @@ def importance_sampling(
 # 4. Quasi-Monte Carlo (Halton sequences)
 # ---------------------------------------------------------------------------
 
-def halton_sequence(n: int, base: int) -> np.ndarray:
-    """
-    Generate n terms of the Halton low-discrepancy sequence in given base.
-
-    The Halton sequence covers [0,1] more uniformly than pseudo-random
-    sampling by reflecting the base-b representation of integers about
-    the decimal point. Convergence: O(log(n)^d / n) vs O(1/sqrt(n)).
-    """
-    seq = np.zeros(n)
-    for i in range(1, n + 1):
-        f, r, j = 1.0, 0.0, i
-        while j > 0:
-            f /= base
-            r += f * (j % base)
-            j  = j // base
-        seq[i - 1] = r
-    return seq
-
-
 def quasi_monte_carlo(
     n: int,
     organ: str = "Kidneys",

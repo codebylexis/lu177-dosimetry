@@ -35,7 +35,7 @@ on n_workers, so results are reproducible for a fixed seed and n_workers.
 import numpy as np
 import multiprocessing as mp
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, Tuple, Optional
 
 from simulation import (

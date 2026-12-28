@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import numpy as np
 import pytest
-from simulation import ORGAN_PARAMS, KIDNEY_TOLERANCE_GY, STANDARD_ACTIVITY_GBQ
+from simulation import ORGAN_PARAMS
 from mcmc import (
     simulate_spect_measurements, log_prior, log_likelihood,
     log_posterior, metropolis_hastings, effective_sample_size,
@@ -107,14 +107,15 @@ class TestLogLikelihood:
 # metropolis_hastings (fast subset for CI)
 # ---------------------------------------------------------------------------
 
-class TestMetropolisHastings:
-    @pytest.fixture(scope="class")
-    def mcmc_result(self):
-        observed, _ = simulate_spect_measurements(seed=17)
-        return metropolis_hastings(
-            observed, n_samples=5_000, n_burnin=1_000, seed=17
-        )
+@pytest.fixture(scope="module")
+def mcmc_result():
+    observed, _ = simulate_spect_measurements(seed=17)
+    return metropolis_hastings(
+        observed, n_samples=5_000, n_burnin=1_000, seed=17
+    )
 
+
+class TestMetropolisHastings:
     def test_acceptance_rate_in_valid_range(self, mcmc_result):
         """Acceptance rate for a well-tuned sampler should be 15-70%."""
         assert 0.15 < mcmc_result.acceptance_rate < 0.70
@@ -180,15 +181,16 @@ class TestESS:
 # posterior_summary
 # ---------------------------------------------------------------------------
 
-class TestPosteriorSummary:
-    @pytest.fixture(scope="class")
-    def summary(self):
-        observed, _ = simulate_spect_measurements(seed=17)
-        result = metropolis_hastings(
-            observed, n_samples=5_000, n_burnin=1_000, seed=17
-        )
-        return posterior_summary(result)
+@pytest.fixture(scope="module")
+def summary():
+    observed, _ = simulate_spect_measurements(seed=17)
+    result = metropolis_hastings(
+        observed, n_samples=5_000, n_burnin=1_000, seed=17
+    )
+    return posterior_summary(result)
 
+
+class TestPosteriorSummary:
     def test_has_expected_keys(self, summary):
         assert {"A_slow", "lam_slow", "kidney_dose_Gy", "acceptance_rate"} == set(summary.keys())
 

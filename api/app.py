@@ -33,12 +33,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional, Dict, List
-import numpy as np
 
 from simulation import (
     ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ, KIDNEY_TOLERANCE_GY,
     TUMOR_MIN_GY, INTER_PATIENT_CV, compute_reference_doses,
-    absorbed_dose, naive_mc_dose,
+    absorbed_dose,
 )
 from population_analysis import compare_dosing_strategies, TARGET_KIDNEY_GY
 from variance_reduction import benchmark_vrf

@@ -47,7 +47,7 @@ lu177-dosimetry/
 ├── tests/
 │   ├── conftest.py
 │   ├── test_simulation.py          # 41 tests — physics model
-│   ├── test_variance_reduction.py  # 34 tests — VR estimators
+│   ├── test_variance_reduction.py  # 29 tests — VR estimators
 │   ├── test_mcmc.py                # 29 tests — MCMC sampler
 │   ├── test_population_analysis.py # 28 tests — population sim
 │   └── test_api.py                 # 14 tests — REST endpoints
@@ -76,7 +76,7 @@ lu177-dosimetry/
 # Install dependencies
 pip install -r requirements.txt
 
-# Run the test suite (146 tests)
+# Run the test suite (141 tests)
 pytest
 
 # Run each module standalone (prints key results)
@@ -154,7 +154,7 @@ and `cumulated_activity = A_fast/lambda_fast + A_slow/lambda_slow`.
 | Method | VRF (n=500) | Key idea |
 |---|---|---|
 | Naive MC | 1.0x | Baseline |
-| Antithetic Variates | ~10x | Pair each draw z with -z |
+| Antithetic Variates | ~9x | Pair each draw z with -z |
 | Control Variates | ~4.7x | Slow-component amplitude as correlated control |
 | Importance Sampling | ~5.5x | Oversample high-dose tail |
 | Quasi-MC (Halton) | ~54x | Scrambled low-discrepancy sequence |
@@ -214,12 +214,9 @@ pytest --cov=src --cov-report=term-missing
 
 # Run specific module
 pytest tests/test_simulation.py -v
-
-# Skip slow tests
-pytest -m "not slow"
 ```
 
-146 tests across 5 modules covering physics functions, all 4 variance reduction
+141 tests across 5 modules covering physics functions, all 4 variance reduction
 estimators, MCMC sampler diagnostics, population simulation correctness, and all
 REST API endpoints.
 

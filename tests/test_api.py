@@ -9,7 +9,6 @@ import sys, os
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 import pytest
-import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 
 # Import after patching sys.path

@@ -16,7 +16,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.gridspec as gridspec
 from scipy.stats import gaussian_kde
-from typing import Optional, Dict
+from typing import Dict
 import os
 
 # ---------------------------------------------------------------------------
@@ -411,7 +411,6 @@ def generate_all_figures(seed: int = 42) -> None:
     from mcmc import simulate_spect_measurements, metropolis_hastings
     from population_analysis import compare_dosing_strategies
 
-    np.random.seed(seed)
     sample_sizes = np.logspace(1, 4.2, 30).astype(int)
 
     print("Generating Figure 1: baseline convergence...")

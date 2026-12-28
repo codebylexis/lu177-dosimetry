@@ -27,7 +27,7 @@ so a single number would hide whether the patient is safe.
 import numpy as np
 from scipy import stats
 from dataclasses import dataclass
-from typing import Tuple, Dict, Optional
+from typing import Tuple, Dict
 
 from simulation import (
     ORGAN_PARAMS, STANDARD_ACTIVITY_GBQ, KIDNEY_TOLERANCE_GY,
